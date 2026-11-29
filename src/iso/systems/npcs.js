@@ -1,4 +1,10 @@
 import { CHARACTERS } from "../data/characters.js";
+import {
+  buildingAtPoint,
+  getInterior,
+  groundWindows,
+  windowCrossingTarget,
+} from "../world/interiors.js";
 import { storyPoint } from "../world/storyLocations.js";
 import { moveActor, faceDir } from "./actors.js";
 
@@ -81,6 +87,71 @@ function setNpcTarget(n, pos) {
   n.ty = pos.y;
 }
 
+function nearestBrokenWindow(city, n, building) {
+  let best = null;
+  let distance = Infinity;
+  for (const key of city.brokenWindows?.get(building.id) || []) {
+    const face = key.split(":")[0];
+    const u = Number(key.split(":")[1]);
+    const window = groundWindows(building).find(
+      (item) => item.face === face && item.u === u,
+    );
+    if (!window) continue;
+    const d = Math.hypot(window.x - n.x, window.y - n.y);
+    if (d < distance) {
+      best = window;
+      distance = d;
+    }
+  }
+  return best;
+}
+
+export function npcRouteTarget(city, n) {
+  const from = buildingAtPoint(city, n.x, n.y);
+  const to = buildingAtPoint(city, n.tx, n.ty);
+  if (n._windowRoute) {
+    const building = city.buildings.find((b) => b.id === n._windowRoute.bid);
+    const window = building && nearestBrokenWindow(city, n, building);
+    if (window && (from?.id === building.id || to?.id === building.id)) {
+      const target = windowCrossingTarget(city, window, n._windowRoute.outside);
+      if (target) return { ...target, throughBroken: true };
+    }
+    n._windowRoute = null;
+  }
+  if ((from || to) && n._stuckT > 2) {
+    const building = from || to;
+    const window = nearestBrokenWindow(city, n, building);
+    if (window) {
+      const outside = !!from && from !== to;
+      n._windowRoute = { bid: building.id, outside };
+      const target = windowCrossingTarget(city, window, outside);
+      if (target) return { ...target, throughBroken: true };
+      n._windowRoute = null;
+    }
+  }
+  if (from && from !== to) {
+    const it = getInterior(city, from);
+    const x = from.x + it.doorU;
+    const inner = { x, y: from.y + from.h - 0.75 };
+    if (n._doorOutside)
+      return { x, y: from.y + from.h + 0.9, throughBroken: false };
+    if (Math.hypot(n.x - inner.x, n.y - inner.y) < 0.65) {
+      n._doorOutside = true;
+      return { x, y: from.y + from.h + 0.9, throughBroken: false };
+    }
+    return { ...inner, throughBroken: false };
+  }
+  n._doorOutside = false;
+  if (to && from !== to) {
+    const it = getInterior(city, to);
+    const x = to.x + it.doorU;
+    const y = to.y + to.h + 0.65;
+    if (Math.hypot(n.x - x, n.y - y) > 1.1)
+      return { x, y, throughBroken: false };
+  }
+  return { x: n.tx, y: n.ty, throughBroken: false };
+}
+
 export function updateNpcs(npcs, city, dt) {
   for (const n of npcs) {
     if (n.tx === undefined) {
@@ -103,8 +174,9 @@ export function updateNpcs(npcs, city, dt) {
       continue;
     }
     if (n.defending) continue;
-    const dx = n.tx - n.x,
-      dy = n.ty - n.y;
+    const route = npcRouteTarget(city, n);
+    const dx = route.x - n.x,
+      dy = route.y - n.y;
     const d = Math.hypot(dx, dy);
     if (d < 0.05) {
       n.moving = false;
@@ -113,8 +185,10 @@ export function updateNpcs(npcs, city, dt) {
     const ox = n.x,
       oy = n.y;
     const step = Math.min(d, 1.6 * dt);
-    moveActor(city, n, (dx / d) * step, (dy / d) * step);
+    moveActor(city, n, (dx / d) * step, (dy / d) * step, route.throughBroken);
     const moved = Math.hypot(n.x - ox, n.y - oy);
+    if (moved < 0.0001) n._stuckT = (n._stuckT || 0) + dt;
+    else n._stuckT = 0;
     n.moving = moved > 0.0001;
     if (n.moving) {
       n.walkPh = (n.walkPh || 0) + Math.min(moved, 0.1) * Math.PI;

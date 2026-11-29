@@ -55,4 +55,12 @@ describe("журнал кампании", () => {
     expect(html).toContain("2.50 км");
     expect(html).toContain("3");
   });
+
+  it("даёт открыть документ из улики, но не показывает кнопку для радио", () => {
+    const context = ctx();
+    context.story.clues = ["empty_rooms", "mark_radio"];
+    const html = journalHtml(context);
+    expect(html).toContain('data-read="motel_registry"');
+    expect(html).not.toContain('data-read="gas_radio"');
+  });
 });

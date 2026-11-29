@@ -73,5 +73,13 @@ test("стрельба внутри здания: стрела летит и п�
     setup.zi,
     { timeout: 5000 },
   );
+  expect(
+    await page.evaluate((zi) => {
+      const c = window.__city;
+      const arrow = c.city.zombies[zi]?.arrows?.[0];
+      return !!arrow && c.SPRTEX.arrow?.naturalWidth === 256;
+    }, setup.zi),
+  ).toBe(true);
+  await page.screenshot({ path: ".cache/arrow_stuck_asset.png" });
   expect(errors).toEqual([]);
 });

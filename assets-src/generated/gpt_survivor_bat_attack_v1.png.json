@@ -1,0 +1,27 @@
+{
+  "id": "survivor_bat_attack",
+  "source": "GPT",
+  "prompt": "Тот же персонаж, что на референсе survivor.png; полный рост, момент контакта сильного горизонтального удара битой вправо: обе руки держат биту, корпус развёрнут в ударе, руки и бита вытянуты вперёд, широкая устойчивая стойка; прозрачный RGBA, без земли, тени и motion blur.",
+  "originalImport": "tmp/Выживший с битой в стремительном замахе.png",
+  "createdAt": "2026-11-28T09:04:56.165Z",
+  "sha256": "b4154f52293fb6f007dd26decfcba6b06279c55eb0d0da6df591a8bab1f152d7",
+  "originalSize": [
+    1056,
+    1490
+  ],
+  "runtime": "public/assets/gen/survivor_bat_attack.png",
+  "runtimeSize": [
+    401,
+    512
+  ],
+  "footAnchorX": 0.428927680798005,
+  "processing": {
+    "alphaBelow4Removed": true,
+    "alpha254PromotedTo255": true,
+    "cropThreshold": 16,
+    "padding": 24,
+    "height": 512,
+    "pipeline": "scripts/process_walk_frame.mjs (headless Chrome canvas, no Python on host)"
+  },
+  "notes": "Кадр максимального контакта ножа/биты; footAnchorX — нормированный центр постановки стоп для привязки к мировой позиции героя."
+}

@@ -1,5 +1,6 @@
 import { ALL_QUESTS } from "../data/quests.js";
 import { CLUES } from "../data/storyObjects.js";
+import { DOCUMENT_BY_CLUE } from "../data/documents.js";
 import {
   currentStage,
   goalDone,
@@ -51,10 +52,10 @@ export function journalHtml({ quests, story, stats, survival, combat }) {
       ["completed", "failed"].includes(questStatus(quests, q.id)),
   );
   const clues = story.clues
-    .map(
-      (id) =>
-        `<div class="j-quest"><div class="j-name">${CLUES[id]?.title || id}</div><div class="j-desc">${CLUES[id]?.text || ""}</div></div>`,
-    )
+    .map((id) => {
+      const documentId = DOCUMENT_BY_CLUE[id];
+      return `<div class="j-quest"><div class="j-name">${CLUES[id]?.title || id}</div><div class="j-desc">${CLUES[id]?.text || ""}</div>${documentId ? `<button data-read="${documentId}">Читать</button>` : ""}</div>`;
+    })
     .join("");
   const pending = quests.pendingRewards.length
     ? `<div class="j-desc">Ожидают места в рюкзаке: ${quests.pendingRewards.map((r) => `${r.id} ×${r.n}`).join(", ")}</div>`

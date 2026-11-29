@@ -3,8 +3,9 @@ export function isSimulationPaused({
   menuOpen = false,
   dialogueOpen = false,
   tutorialModal = false,
+  documentOpen = false,
 }) {
-  return paused || menuOpen || dialogueOpen || tutorialModal;
+  return paused || menuOpen || dialogueOpen || tutorialModal || documentOpen;
 }
 
 export function isTutorialCraft(quests) {

@@ -1,10 +1,11 @@
-// Обработка кадра ходьбы survivor (GPT-генерация пользователя) без Python:
+// Обработка кадров ходьбы и действий survivor (GPT-генерация пользователя) без Python:
 // headless Chrome + canvas, семантика как в process_gpt_assets.py для character
 // (clean alpha <4→0 / 254→255, bbox threshold 16, padding 24, высота 512).
 // Высота 512 и padding 24 совпадают с survivor.png → общий якорь ступней.
 // Запуск: node scripts/process_walk_frame.mjs <путь к исходнику> [asset id]
-// id: survivor_walk (профиль) | survivor_walk_front (к камере) |
-//     survivor_walk_back (от камеры); по умолчанию survivor_walk
+// id: survivor_walk / survivor_walk_front / survivor_walk_back /
+//     survivor_bow_release / survivor_knife_attack / survivor_bat_attack;
+//     по умолчанию survivor_walk
 import { chromium } from "@playwright/test";
 import fs from "node:fs";
 import path from "node:path";
@@ -27,6 +28,10 @@ const PROMPTS = {
     "Тот же персонаж, что на референсе survivor.png, вид со спины (капюшон сзади, плечи, спина куртки); середина шага ОТ камеры, руки в противофазе; полный рост, прозрачный RGBA, ступни на базовой линии референса.",
   survivor_bow_release:
     "Тот же персонаж, что на референсе survivor.png и survivor_bow_draw.png, тот же ракурс/масштаб/освещение; момент отпускания тетивы: струна прямая, кисть правой руки раскрыта у лица, лук в вытянутой левой руке; полный рост, прозрачный RGBA, ступни на базовой линии референса.",
+  survivor_knife_attack:
+    "Тот же персонаж, что на референсе survivor.png; полный рост, максимум колющего выпада ножом вправо: корпус наклонён вперёд, правая рука полностью вытянута, короткий нож направлен вперёд, левая рука отведена назад, устойчивый выпад ног; прозрачный RGBA, без земли, тени и motion blur.",
+  survivor_bat_attack:
+    "Тот же персонаж, что на референсе survivor.png; полный рост, момент контакта сильного горизонтального удара битой вправо: обе руки держат биту, корпус развёрнут в ударе, руки и бита вытянуты вперёд, широкая устойчивая стойка; прозрачный RGBA, без земли, тени и motion blur.",
 };
 
 const b64 = (p) => fs.readFileSync(p).toString("base64");
@@ -74,7 +79,9 @@ const result = await page.evaluate(
           d[(c.height - 1) * c.width * 4 + 3],
           d[((c.height - 1) * c.width + c.width - 1) * 4 + 3],
         ],
-        transparentPct: +((100 * transparent) / (c.width * c.height)).toFixed(2),
+        transparentPct: +((100 * transparent) / (c.width * c.height)).toFixed(
+          2,
+        ),
         bbox: [x0, y0, x1 + 1, y1 + 1],
       };
     };
@@ -109,10 +116,20 @@ const result = await page.evaluate(
     og.imageSmoothingEnabled = true;
     og.imageSmoothingQuality = "high";
     og.drawImage(c, cx0, cy0, cw, ch, 0, 0, W, H);
+    const pixels = og.getImageData(0, 0, W, H).data;
+    let footMin = W,
+      footMax = -1;
+    for (let y = Math.floor(H * 0.8); y < H; y++)
+      for (let x = 0; x < W; x++) {
+        if (pixels[(y * W + x) * 4 + 3] < 16) continue;
+        footMin = Math.min(footMin, x);
+        footMax = Math.max(footMax, x);
+      }
     return {
       walkStats,
       refStats,
       runtimeSize: [W, H],
+      footAnchorX: footMax >= footMin ? (footMin + footMax + 1) / (2 * W) : 0.5,
       dataUrl: out.toDataURL("image/png"),
     };
   },
@@ -128,24 +145,31 @@ const meta = {
   prompt: PROMPTS[ID] || PROMPTS.survivor_walk,
   originalImport: "tmp/" + path.basename(SRC),
   createdAt: new Date(fs.statSync(SRC).mtime).toISOString(),
-  sha256: crypto.createHash("sha256").update(fs.readFileSync(SRC_COPY)).digest("hex"),
+  sha256: crypto
+    .createHash("sha256")
+    .update(fs.readFileSync(SRC_COPY))
+    .digest("hex"),
   originalSize: result.walkStats.size,
   runtime: `public/assets/gen/${ID}.png`,
   runtimeSize: result.runtimeSize,
+  footAnchorX: result.footAnchorX,
   processing: {
     alphaBelow4Removed: true,
     alpha254PromotedTo255: true,
     cropThreshold: 16,
     padding: 24,
     height: 512,
-    pipeline: "scripts/process_walk_frame.mjs (headless Chrome canvas, no Python on host)",
+    pipeline:
+      "scripts/process_walk_frame.mjs (headless Chrome canvas, no Python on host)",
   },
   notes:
-    ID === "survivor_bow_release"
-      ? "Кадр отпускания тетивы после выстрела (струна прямая, кисть раскрыта); показывается кратко по combat.releaseT, якорь ступней и масштаб как у survivor_bow_draw."
-      : ID === "survivor_walk"
-        ? "Ракурс профиля вправо отличается от фронтального survivor.png; используется как покадровый вариант F/G в лаборатории походки, зеркаление в рантайме даёт противоположный шаг."
-        : "Кадр шага для вертикального хода варианта G: front — к камере (S), back — от камеры (W); кроссфейд со стойкой survivor.png.",
+    ID === "survivor_knife_attack" || ID === "survivor_bat_attack"
+      ? "Кадр максимального контакта ножа/биты; footAnchorX — нормированный центр постановки стоп для привязки к мировой позиции героя."
+      : ID === "survivor_bow_release"
+        ? "Кадр отпускания тетивы после выстрела (струна прямая, кисть раскрыта); показывается кратко по combat.releaseT, якорь ступней и масштаб как у survivor_bow_draw."
+        : ID === "survivor_walk"
+          ? "Ракурс профиля вправо отличается от фронтального survivor.png; используется как покадровый вариант F/G в лаборатории походки, зеркаление в рантайме даёт противоположный шаг."
+          : "Кадр шага для вертикального хода варианта G: front — к камере (S), back — от камеры (W); кроссфейд со стойкой survivor.png.",
 };
 fs.writeFileSync(SRC_COPY + ".json", JSON.stringify(meta, null, 2) + "\n");
 console.log("walk:", JSON.stringify(result.walkStats));

@@ -3,6 +3,7 @@
 import { mulberry32, h2 } from "../core/rng.js";
 import { PAL, mkCanvas, w2s, ZH } from "../core/geo.js";
 import { TEX, SPRTEX } from "./assets.js";
+import { drawDoorLeaf } from "./door.js";
 
 // процедурные текстуры стен/крыши (fallback)
 function makePanelTexture(style) {
@@ -391,24 +392,14 @@ function bakeBuilding(b, seedKey) {
   // дверь на южной грани
   const dp = w2s(bx + b.doorU, by + b.h, 0);
   if (SPRTEX.door_entry) {
-    // ассет — только полотно двери; косяки, перемычка и ступень процедурно
     g.save();
-    g.setTransform(1, 0.5, 0, 1, dp.x - minX - 18, dp.y - minY + 4);
-    g.fillStyle = "#241d14";
-    g.fillRect(0, -76, 36, 76);
-    g.fillStyle = "#6f6650";
-    g.fillRect(-2, -79, 40, 3);
-    g.fillRect(-2, -76, 3, 76);
-    g.fillRect(35, -76, 3, 76);
-    const lh = 70,
-      doorImg =
-        b.playerBase && SPRTEX.base_door_barricade
-          ? SPRTEX.base_door_barricade
-          : SPRTEX.door_entry,
-      lw = Math.min(30, lh * (doorImg.width / doorImg.height));
-    g.drawImage(doorImg, 3 + (30 - lw) / 2, -73, lw, lh);
-    g.fillStyle = "#6f6650";
-    g.fillRect(-4, 0, 44, 4);
+    g.setTransform(1, 0.5, 0, 1, dp.x - minX - 17, dp.y - minY + 3);
+    drawDoorLeaf(
+      g,
+      b.playerBase && SPRTEX.base_door_barricade
+        ? SPRTEX.base_door_barricade
+        : SPRTEX.door_entry,
+    );
     g.restore();
   } else {
     g.fillStyle = "#241d14";

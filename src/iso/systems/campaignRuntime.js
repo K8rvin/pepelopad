@@ -8,6 +8,7 @@ import {
   goalDone,
   mainQuest,
   qEvent,
+  questProgress,
   questStatus,
   questTarget,
   refreshQuestAvailability,
@@ -75,8 +76,27 @@ export function createCampaignRuntime(state, callbacks = {}) {
     };
   }
 
+  function reconcileSearched() {
+    for (const def of ALL_QUESTS) {
+      if (questStatus(quests, def.id) !== "active") continue;
+      const stage = currentStage(quests, def);
+      const progress = questProgress(quests, def.id);
+      const goal = stage?.goals.find(
+        (item) =>
+          item.type === "search" &&
+          !goalDone(item, progress) &&
+          loot?.opened.has(item.target),
+      );
+      if (goal) {
+        event("search", { target: goal.target });
+        return;
+      }
+    }
+  }
+
   function sync() {
     refreshQuestAvailability(quests, ALL_QUESTS);
+    reconcileSearched();
     syncSurvivors(survivors, context());
     for (const object of interactions.objects)
       object.visible = objectAvailable(object, context());
@@ -133,6 +153,8 @@ export function createCampaignRuntime(state, callbacks = {}) {
           `Улика: ${CLUES[command.id]?.title || command.id}`,
           true,
         );
+      else if (command.type === "readDocument")
+        callbacks.readDocument?.(command.id);
       else if (command.type === "accepted") {
         const def = ALL_QUESTS.find((q) => q.id === command.id);
         if (def) callbacks.banner?.(def, "new");

@@ -20,6 +20,11 @@ describe("панель «что делать сейчас»", () => {
     expect(s.goals).toHaveLength(3);
     expect(s.desc).toContain("Обыщи");
   });
+  it("этап сопровождения ведёт к Громову, а не к абстрактному центру мотеля", () => {
+    const road = ALL_QUESTS.find((q) => q.id === "m02");
+    expect(road.stages[1].target).toEqual({ npc: "gromov" });
+    expect(road.stages[2].target).toEqual({ npc: "gromov" });
+  });
   it("кампания завершена — панели нет", () => {
     const q = createQuests();
     for (const def of ALL_QUESTS.filter((d) => d.kind === "main")) {

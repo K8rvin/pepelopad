@@ -69,6 +69,8 @@ test("панель цели слева сверху; оружие с хотке�
     const inv = window.__city.inv;
     const i = inv.slots.findIndex((s) => !s);
     inv.slots[i] = { id: "knife", n: 1 };
+    const batSlot = inv.slots.findIndex((s) => !s);
+    inv.slots[batSlot] = { id: "bat", n: 1 };
   });
   await page.keyboard.press("Digit3");
   await expect(
@@ -76,6 +78,72 @@ test("панель цели слева сверху; оружие с хотке�
   ).toHaveCount(1);
   await expect(page.locator("#objective .obj-hint")).toContainText(
     "ЛКМ — удар по мишени",
+  );
+  const bow = page.locator("#hudWeapons .wep").filter({ hasText: "Лук" });
+  await expect(bow).not.toHaveClass(/off/);
+  await expect(bow).toContainText("ЛКМ выстрел");
+  await expect(bow).not.toContainText("нет предмета");
+
+  await page.keyboard.press("Digit2");
+  await expect(
+    page.locator("#hudWeapons .wep.on").filter({ hasText: "Бита" }),
+  ).toHaveCount(1);
+  await expect(bow).not.toHaveClass(/off/);
+  await expect(bow).toContainText("ЛКМ выстрел");
+  await expect(bow).not.toContainText("нет предмета");
+  expect(errors).toEqual([]);
+});
+
+test("колесико циклически переключает только имеющееся оружие", async ({
+  page,
+}) => {
+  const errors = [];
+  page.on("pageerror", (e) => errors.push(e.stack));
+  await page.goto("/?new=1&intro=0");
+  await page.waitForFunction(() => window.__city?.player);
+  await page.evaluate(() => {
+    const c = window.__city;
+    c.give("bat", 1);
+    c.give("knife", 1);
+  });
+  await page.mouse.move(640, 360);
+
+  await page.mouse.wheel(0, 120);
+  await expect(
+    page.locator("#hudWeapons .wep.on").filter({ hasText: "Бита" }),
+  ).toHaveCount(1);
+  await page.mouse.wheel(0, 120);
+  await expect(
+    page.locator("#hudWeapons .wep.on").filter({ hasText: "Нож" }),
+  ).toHaveCount(1);
+  await page.mouse.wheel(0, 120);
+  await expect(
+    page.locator("#hudWeapons .wep.on").filter({ hasText: "Лук" }),
+  ).toHaveCount(1);
+  await page.mouse.wheel(0, -120);
+  await expect(
+    page.locator("#hudWeapons .wep.on").filter({ hasText: "Нож" }),
+  ).toHaveCount(1);
+  expect(errors).toEqual([]);
+});
+
+test("подсказка доставки показывает имя Виктора вместо технического ID", async ({
+  page,
+}) => {
+  const errors = [];
+  page.on("pageerror", (e) => errors.push(e.stack));
+  await page.goto("/?new=1&intro=0");
+  await page.waitForFunction(() => window.__city?.campaign);
+  await page.evaluate(() => {
+    const c = window.__city;
+    c.quests.states = { m03: "active" };
+    c.quests.stages = { m03: 0 };
+    c.quests.done = ["m00", "m01", "m02"];
+    c.campaign.sync();
+  });
+  await expect(page.locator("#objective .obj-hint")).toContainText("Виктор");
+  await expect(page.locator("#objective .obj-hint")).not.toContainText(
+    "victor",
   );
   expect(errors).toEqual([]);
 });

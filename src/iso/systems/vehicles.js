@@ -5,6 +5,7 @@ import {
   solidRectAt,
   solidHitAt,
   buildSolidIndex,
+  syncCarSolid,
   carDims,
   carCenter,
   CAR_LEN,
@@ -107,11 +108,9 @@ export function updateVehicle(
     if (back) car.v = Math.max(-MAX_SPEED * 0.4, car.v - BRAKE * dt);
   }
   car.v *= Math.max(0, 1 - DRAG * dt * (fwd || back ? 0.25 : 1.2));
-  // полная остановка после движения → перестроить сетку коллизий (машина на новом месте)
-  if (car.moved && Math.abs(car.v) < 0.15) {
-    car.moved = false;
-    buildSolidIndex(city);
-  }
+  const previousX = car.x;
+  const previousY = car.y;
+  const previousDims = carDims(car);
   if (Math.abs(car.v) > 0.2) {
     const before = carDims(car);
     car.heading +=
@@ -194,7 +193,6 @@ export function updateVehicle(
   } else {
     car.x += dx;
     car.y += dy;
-    car.moved = true;
     const meters = Math.abs(car.v) * dt;
     car.fuel = Math.max(0, car.fuel - meters * FUEL_PER_M * (mods?.fuelK ?? 1));
     onDrive?.(meters);
@@ -234,6 +232,13 @@ export function updateVehicle(
   // игрок едет с машиной (в её центре)
   player.x = car.x + hw;
   player.y = car.y + hh;
+  if (
+    car.x !== previousX ||
+    car.y !== previousY ||
+    w !== previousDims.w ||
+    h !== previousDims.h
+  )
+    syncCarSolid(city, car);
 }
 
 // ремонт деталью: +40 ресурса, остов снова на ходу. Возвращает 1 если чинил.

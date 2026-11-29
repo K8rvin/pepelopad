@@ -1,0 +1,24 @@
+{
+  "id": "story_radio",
+  "source": "GPT",
+  "prompt": "Single old field radio transceiver, worn olive-grey metal body, short antenna, analog dial, several knobs and a small speaker grille. Isometric 2:1 game asset, painterly muted post-apocalyptic style. Full object visible, transparent background. No table, headphones, map, ground, shadow or text.",
+  "originalImport": "tmp/Винтажная полевая радиостанция со антенной.png",
+  "createdAt": "2026-11-28T19:10:07.413Z",
+  "sha256": "1cc842501c3ff59738b9698362c577ca72d925a9b317fe1c89c1e8249229ffdd",
+  "originalSize": [
+    1774,
+    887
+  ],
+  "runtime": "public/assets/gen/story_radio.png",
+  "runtimeSize": [
+    256,
+    194
+  ],
+  "processing": {
+    "alphaBelow4Removed": true,
+    "alpha250PlusPromotedTo255": true,
+    "cropThreshold": 16,
+    "padding": 8,
+    "groupBox": null
+  }
+}

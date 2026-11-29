@@ -11,7 +11,11 @@ import { renderNight } from "./lighting.js";
 import { SPRTEX, MATKA_WALK_FRAMES } from "./assets.js";
 import { reconcileStreetDepths } from "./streetDepth.js";
 import { GAITS } from "./gait.js";
-import { drawMeleeSwing } from "./melee.js";
+import { drawMeleeSwing, PLAYER_ATTACK_FRAMES } from "./melee.js";
+import { drawDoorLeaf } from "./door.js";
+import { getGlowSprite } from "./glow.js";
+import { drawArrowSprite } from "./arrows.js";
+import { drawFuelPump, drawGasCanopy, drawGasPillar } from "./gasStation.js";
 import {
   drawThrowable,
   drawFirePatch,
@@ -28,6 +32,7 @@ import { T_ASPHALT, T_SIDEWALK } from "./tiles.js";
 import { CAR_SHAPES } from "../data/carShapes.js";
 import { FURNITURE } from "../data/furniture.js";
 import { ZTYPES } from "../data/zombies.js";
+import { MELEE_SWING_TIME } from "../data/weapons.js";
 import { campDef } from "../systems/camps.js";
 import { containerHasLoot } from "../systems/loot.js";
 import { FLIGHT_H } from "../systems/combat.js";
@@ -43,6 +48,7 @@ export function createRenderer() {
     bakeQueue: new Set(), // ключи чанков, ждущих полной запечки по бюджету
     phQueue: new Set(), // ключи чанков, ждущих lite-запечки placeholder'а
     phCache: new Map(), // lite-placeholder'ы (дешёвая земля без текстур/теней)
+    glowCache: new Map(), // Image → размеры → предрасчитанное свечение
     bldQueue: new Map(), // buildingId → здание, ждущее запечки фасада
     gait: "standstep", // вариант походки по умолчанию (G, решение пользователя 21.11.2026)
   };
@@ -138,6 +144,7 @@ export function renderWorld({
   npcs,
   survivors,
   interactions,
+  interactionTarget,
   story,
   siege,
   stairsNear,
@@ -152,6 +159,7 @@ export function renderWorld({
   questNpcId,
   highlight,
   car,
+  showSolids,
 }) {
   R.drawCalls = 0;
   const renderStart = performance.now();
@@ -326,11 +334,24 @@ export function renderWorld({
       if (!vis(fire.x, fire.y, fire.radius * 40, fire.radius * 25)) continue;
       R.drawCalls += drawFirePatch(ctx, fire, toX, toY, zoom, now);
     }
-  // base — вторичный ключ сортировки: при общем бусте от здания порядок
-  // актёров между собой решает их собственная глубина, а не глубина здания
+  // base — вторичный ключ детерминированной сортировки при равной глубине.
+  // Актёры не получают общий boost от зданий или машин: только локальные пары.
   const push = (depth, layer, f, base = depth) =>
     items.push({ depth, layer, f, base });
 
+  const playerDepth = actorDepth(city, player);
+  const depthActors = [
+    player,
+    ...(npcs || []),
+    ...(survivors || []),
+    ...city.zombies,
+  ].filter(
+    (actor) =>
+      !actor.hidden &&
+      !actor.dead &&
+      actor.visible !== false &&
+      vis(actor.x, actor.y, 100, 100),
+  );
   for (const b of city.buildings) {
     if (
       !vis(
@@ -366,7 +387,7 @@ export function renderWorld({
       a += (target - a) * 0.25;
       if (Math.abs(a - target) < 0.02) a = target;
       R.bFade.set(b.id, a);
-      const depth = b.x + b.w + (b.y + b.h);
+      const depth = buildingDepth(city, b, depthActors);
       if (hasBuildingSprite(b))
         push(depth, 1, () =>
           drawBuilding(
@@ -515,7 +536,7 @@ export function renderWorld({
     const img = SPRTEX.street_electric_cabinet;
     if (cabinet.dead || !img || !vis(cabinet.x, cabinet.y, 45, 65)) continue;
     const p = w2s(cabinet.x, cabinet.y);
-    const h = 55 * zoom;
+    const h = 80 * zoom;
     const w = h * (img.width / img.height);
     push(actorDepth(city, cabinet), 1, () => {
       ctx.drawImage(img, toX(p.x) - w / 2, toY(p.y) - h, w, h);
@@ -560,15 +581,29 @@ export function renderWorld({
   }
   for (const l of city.lamps) {
     if (l.dead || !vis(l.x, l.y, 30, 110)) continue;
-    push(l.x + l.y, 1, () => {
+    const baseDepth = l.x + l.y;
+    const depth = actorInFrontOfBuilding(
+      { x: l.x - 0.275, y: l.y - 0.275, w: 0.55, h: 0.55 },
+      player,
+    )
+      ? Math.min(baseDepth, playerDepth - 0.02)
+      : baseDepth;
+    push(depth, 1, () => {
       const p = w2s(l.x, l.y);
-      ctx.drawImage(
-        SPR.lamp,
-        toX(p.x) - 24 * zoom,
-        toY(p.y) - 200 * zoom,
-        48 * zoom,
-        208 * zoom,
-      );
+      const img = SPRTEX.street_lamp;
+      if (img) {
+        const h = 160 * zoom,
+          w = h * (img.width / img.height),
+          anchorX = 0.24;
+        ctx.drawImage(img, toX(p.x) - w * anchorX, toY(p.y) - h, w, h);
+      } else
+        ctx.drawImage(
+          SPR.lamp,
+          toX(p.x) - 24 * zoom,
+          toY(p.y) - 200 * zoom,
+          48 * zoom,
+          208 * zoom,
+        );
       R.drawCalls++;
     });
   }
@@ -613,7 +648,6 @@ export function renderWorld({
     push(entry.depth, 1, entry.draw, entry.base);
   for (const cn of city.containers) {
     if (cn.dead || !vis(cn.x, cn.y, 40, 35)) continue;
-    // парный тест со зданиями: контейнер перед домом — на переднем плане
     push(actorDepth(city, cn), 1, () => {
       const p = w2s(cn.x, cn.y);
       if (cn.kind === "crate") {
@@ -656,13 +690,18 @@ export function renderWorld({
           const p = w2s(c.x, c.y);
           const w = 52 * zoom,
             h = w * (img.height / img.width);
+          const glow = getGlowSprite(R, img, w, h, zoom);
           ctx.save();
-          ctx.filter = `drop-shadow(0 0 ${5 * zoom}px rgba(255,178,62,${
-            0.6 + 0.25 * Math.sin(now * 4)
-          }))`;
+          ctx.globalAlpha = 0.6 + 0.25 * Math.sin(now * 4);
+          ctx.drawImage(
+            glow.canvas,
+            toX(p.x) - w / 2 - glow.pad,
+            toY(p.y) - h - glow.pad,
+          );
+          ctx.globalAlpha = 1;
           ctx.drawImage(img, toX(p.x) - w / 2, toY(p.y) - h, w, h);
           ctx.restore();
-          R.drawCalls++;
+          R.drawCalls += 2;
         },
         c.x + c.y,
       );
@@ -718,12 +757,30 @@ export function renderWorld({
         });
       }
   }
+  for (const station of city.gasStations || []) {
+    for (const pump of station.pumps)
+      push(actorDepth(city, pump), 1, () =>
+        drawFuelPump(ctx, pump, toX, toY, zoom),
+      );
+    for (const [x, y] of [
+      [station.x, station.y],
+      [station.x + station.w, station.y],
+      [station.x, station.y + station.h],
+      [station.x + station.w, station.y + station.h],
+    ])
+      push(actorDepth(city, { x, y }), 1, () =>
+        drawGasPillar(ctx, x, y, toX, toY, zoom),
+      );
+    push(buildingDepth(city, station, depthActors), 1, () =>
+      drawGasCanopy(ctx, station, toX, toY, zoom),
+    );
+  }
   // машины не рисуем, когда игрок внутри здания (снаружи скрыты стенами)
   if (!inside)
     city.cars.forEach((car, i) => {
       const cd = carDims(car);
       if (!vis(car.x + cd.w / 2, car.y + cd.h / 2, 130, 100)) return;
-      push(car.x + cd.w + (car.y + cd.h), 1, () =>
+      push(carDepth(city, car, depthActors), 1, () =>
         drawCar(ctx, car, i, toX, toY, zoom),
       );
     });
@@ -752,7 +809,7 @@ export function renderWorld({
   }
   if (!inCar)
     push(
-      actorDepth(city, player) + 0.01,
+      actorDepth(city, player),
       2,
       () => {
         drawActor(ctx, player, SPR, toX, toY, zoom, true, combat, aim, R.gait);
@@ -813,8 +870,13 @@ export function renderWorld({
             ctx.fillStyle = "#a6e83c";
             ctx.fillText(n.name, toX(p.x), toY(p.y) - 84 * zoom);
           }
-          ctx.fillStyle = "#9a9478";
-          ctx.fillText("E — говорить", toX(p.x), toY(p.y) - 70 * zoom);
+          if (
+            interactionTarget?.kind === "npc" &&
+            interactionTarget.value === n
+          ) {
+            ctx.fillStyle = "#9a9478";
+            ctx.fillText("E — говорить", toX(p.x), toY(p.y) - 70 * zoom);
+          }
           ctx.textAlign = "left";
         }
         R.drawCalls += 2;
@@ -909,15 +971,21 @@ export function renderWorld({
     }
   if (interactions)
     for (const object of interactions.objects) {
-      if (!object.visible || !vis(object.x, object.y, 55, 55)) continue;
+      if (
+        !object.visible ||
+        object.kind === "door" ||
+        !vis(object.x, object.y, 55, 55)
+      )
+        continue;
       push(
-        object.x + object.y,
+        object.x + object.y + (object.depthBias || 0),
         1,
         () =>
           drawStoryObject(
             ctx,
             object,
-            interactions.nearest === object,
+            interactionTarget?.kind === "object" &&
+              interactionTarget.value === object,
             toX,
             toY,
             zoom,
@@ -925,56 +993,58 @@ export function renderWorld({
         object.x + object.y,
       );
     }
-  // заваленные сюжетные двери: доски поверх проёма, пока замок не снят
+  // заваленные сюжетные двери: полотно с досками, пока замок не снят
   for (const lock of city.storyLocks || []) {
     const object = interactions?.objects.find((o) => o.id === lock.id);
     if (object?.unlocked) continue;
     const b = city.buildings.find((k) => k.id === lock.buildingId);
     if (!b) continue;
-    const wx = b.x + (lock.x1 + lock.x2) / 2,
-      wy = b.y + (lock.y1 + lock.y2) / 2;
+    const interior = lock.y1 < b.h;
+    if (interior && inside !== b) continue;
+    const wx = b.x + (lock.x1 + lock.x2) / 2;
+    let wy = b.y + (lock.y1 + lock.y2) / 2;
+    if (interior) {
+      const it = getInterior(null, b);
+      const walls = [it.corrA, it.corrB].filter(Number.isFinite);
+      if (walls.length)
+        wy =
+          b.y +
+          walls.reduce((a, c) =>
+            Math.abs(c + b.y - wy) < Math.abs(a + b.y - wy) ? c : a,
+          );
+    }
     if (!vis(wx, wy, 55, 55)) continue;
-    // подсветка двери как интерактивной цели: свечение полотна на глубине
-    // фасада (как у ящиков-целей), доски завала рисуются поверх
-    // дверь доступна через E (голос за проёмом) пока замок не снят —
-    // подсветка как у интерактивных ящиков: цель квеста или игрок у двери
+    const img = SPRTEX.base_door_barricade || SPRTEX.door_entry;
+    if (!img) continue;
     const highlighted =
       !!object &&
       !object.unlocked &&
       ((questTarget?.door && questTarget.id === lock.id) ||
         Math.hypot(player.x - wx, player.y - wy) < 2.2);
-    if (highlighted && highlight === "outline" && SPRTEX.door_entry)
-      push(
-        b.x + b.w + b.y + b.h + 0.01,
-        1,
-        () => {
-          const img = SPRTEX.door_entry;
-          const p = w2s(wx, wy);
-          const lh = 70,
-            lw = Math.min(30, lh * (img.width / img.height));
-          ctx.save();
-          ctx.filter = `drop-shadow(0 0 ${5 * zoom}px rgba(255,178,62,${
-            0.6 + 0.25 * Math.sin(now * 4)
-          }))`;
-          ctx.setTransform(
-            zoom,
-            0.5 * zoom,
-            0,
-            zoom,
-            toX(p.x) - 18 * zoom,
-            toY(p.y) + 4 * zoom,
-          );
-          ctx.drawImage(img, 3 + (30 - lw) / 2, -73, lw, lh);
-          ctx.restore();
-        },
-        wx + wy,
-      );
-    // доски лежат НА фасаде: глубина здания + epsilon, иначе стена их закроет
+    const depth = interior
+      ? wx + wy + 0.02
+      : exteriorDoorDepth(b, player, playerDepth);
     push(
-      b.x + b.w + b.y + b.h + 0.02,
+      depth,
       1,
-      () => drawDoorBarricade(ctx, wx, wy, toX, toY, zoom),
-      wx + wy,
+      () =>
+        drawStoryDoor(
+          ctx,
+          img,
+          wx,
+          wy,
+          toX,
+          toY,
+          zoom,
+          highlighted,
+          now,
+          R,
+          interactionTarget?.kind === "object" &&
+            interactionTarget.value === object
+            ? object.name
+            : null,
+        ),
+      interior ? wx + wy : b.x + b.w + b.y + b.h + 0.02,
     );
   }
   if (siege?.gate && (siege.active || story?.projects.includes("gate"))) {
@@ -1135,54 +1205,15 @@ export function renderWorld({
         const p = w2s(a.x, a.y, 0.9); // стрела летит на высоте ~0,9 м
         const dx = toX(p.x),
           dy = toY(p.y);
-        // экранное направление полёта из мирового курса
-        const vx = (a.dx - a.dy) * 32,
-          vy = (a.dx + a.dy) * 16;
-        const vl = Math.hypot(vx, vy) || 1;
-        const ux = vx / vl,
-          uy = vy / vl;
-        const px = -uy,
-          py = ux;
-        const L = 15 * zoom;
-        const tx = dx - ux * L,
-          ty = dy - uy * L;
-        // древко
-        ctx.strokeStyle = "#c9b98f";
-        ctx.lineWidth = 1.6 * zoom;
-        ctx.beginPath();
-        ctx.moveTo(tx, ty);
-        ctx.lineTo(dx - ux * 3 * zoom, dy - uy * 3 * zoom);
-        ctx.stroke();
-        // наконечник
-        ctx.fillStyle = "#8f8a7c";
-        ctx.beginPath();
-        ctx.moveTo(dx + ux * 3 * zoom, dy + uy * 3 * zoom);
-        ctx.lineTo(
-          dx - ux * 4 * zoom + px * 2.2 * zoom,
-          dy - uy * 4 * zoom + py * 2.2 * zoom,
+        R.drawCalls += drawArrowSprite(
+          ctx,
+          SPRTEX.arrow,
+          dx,
+          dy,
+          a.dx,
+          a.dy,
+          zoom,
         );
-        ctx.lineTo(
-          dx - ux * 4 * zoom - px * 2.2 * zoom,
-          dy - uy * 4 * zoom - py * 2.2 * zoom,
-        );
-        ctx.closePath();
-        ctx.fill();
-        // оперение
-        ctx.strokeStyle = "#e0d8c0";
-        ctx.lineWidth = 1.2 * zoom;
-        ctx.beginPath();
-        ctx.moveTo(tx, ty);
-        ctx.lineTo(
-          tx + ux * 3 * zoom + px * 2.4 * zoom,
-          ty + uy * 3 * zoom + py * 2.4 * zoom,
-        );
-        ctx.moveTo(tx, ty);
-        ctx.lineTo(
-          tx + ux * 3 * zoom - px * 2.4 * zoom,
-          ty + uy * 3 * zoom - py * 2.4 * zoom,
-        );
-        ctx.stroke();
-        R.drawCalls += 3;
       });
     }
     for (const p of combat.throwables) {
@@ -1192,15 +1223,25 @@ export function renderWorld({
     }
     // воткнутые стрелы: в мире (стены/предметы) и в телах зомби
     for (const s of combat.stuck) {
-      push(s.x + s.y + 0.01, 2, () =>
-        drawStuckArrow(ctx, s.x, s.y, s.dx, s.dy, FLIGHT_H, toX, toY, zoom),
-      );
+      push(s.x + s.y + 0.01, 2, () => {
+        R.drawCalls += drawStuckArrow(
+          ctx,
+          s.x,
+          s.y,
+          s.dx,
+          s.dy,
+          FLIGHT_H,
+          toX,
+          toY,
+          zoom,
+        );
+      });
     }
     for (const z of city.zombies) {
       if (z.dead || !z.arrows) continue;
       for (const s of z.arrows)
-        push(z.x + z.y + 0.03, 2, () =>
-          drawStuckArrow(
+        push(z.x + z.y + 0.03, 2, () => {
+          R.drawCalls += drawStuckArrow(
             ctx,
             z.x + s.ox,
             z.y + s.oy,
@@ -1210,8 +1251,8 @@ export function renderWorld({
             toX,
             toY,
             zoom,
-          ),
-        );
+          );
+        });
     }
   }
 
@@ -1241,6 +1282,7 @@ export function renderWorld({
     (a, b) => a.depth - b.depth || a.base - b.base || a.layer - b.layer,
   );
   for (const it of items) it.f();
+  if (showSolids) drawSolidDebug(ctx, city, toX, toY, zoom, vis);
 
   if (night) {
     renderNight({
@@ -1337,7 +1379,8 @@ export function renderWorld({
       ctx.stroke();
       R.drawCalls += 2;
     }
-    if (combat.swingT > 0)
+    const attackFrame = PLAYER_ATTACK_FRAMES[combat.swingWeapon];
+    if (combat.swingT > 0 && !(attackFrame && SPRTEX[attackFrame.key]))
       R.drawCalls += drawMeleeSwing(
         ctx,
         player,
@@ -1361,10 +1404,15 @@ export function renderWorld({
       dy = toY(p.y) - 40 * zoom;
     ctx.font = `${12 * zoom}px monospace`;
     ctx.textAlign = "center";
+    const hint = windowNear.broken
+      ? inside
+        ? "E — наружу"
+        : "E — внутрь"
+      : "B — разбить окно";
     ctx.fillStyle = "#0a0c09";
-    ctx.fillText("B — разбить окно", dx + 1, dy + 1);
+    ctx.fillText(hint, dx + 1, dy + 1);
     ctx.fillStyle = "#7fb8d8";
-    ctx.fillText("B — разбить окно", dx, dy);
+    ctx.fillText(hint, dx, dy);
     ctx.textAlign = "left";
     R.drawCalls++;
   }
@@ -1429,7 +1477,13 @@ export function renderWorld({
     R.drawCalls += 3;
   }
   // подсказка обыска у контейнера
-  if (lootNearest && !uiOpen && !(combat && combat.dead)) {
+  if (
+    lootNearest &&
+    interactionTarget?.kind === "loot" &&
+    interactionTarget.value === lootNearest &&
+    !uiOpen &&
+    !(combat && combat.dead)
+  ) {
     const p = w2s(lootNearest.x, lootNearest.y);
     const dx = toX(p.x),
       dy = toY(p.y) - 46 * zoom;
@@ -1459,7 +1513,10 @@ export function renderWorld({
       W,
       H,
       player,
-      true,
+      !(
+        interactionTarget?.kind === "object" &&
+        interactionTarget.value.id === questTarget.id
+      ),
     );
     R.drawCalls += 3;
   }
@@ -1526,53 +1583,10 @@ export function renderWorld({
   return inside;
 }
 
-// воткнутая стрела: остриё в точке попадания, древко торчит назад по курсу
+// воткнутая стрела: остриё в точке попадания, оперение назад по курсу
 function drawStuckArrow(ctx, wx, wy, dx, dy, h, toX, toY, zoom) {
   const p = w2s(wx, wy, h);
-  const x = toX(p.x),
-    y = toY(p.y);
-  const vx = (dx - dy) * 32,
-    vy = (dx + dy) * 16;
-  const vl = Math.hypot(vx, vy) || 1;
-  const ux = vx / vl,
-    uy = vy / vl;
-  const px = -uy,
-    py = ux;
-  const L = 12 * zoom;
-  ctx.strokeStyle = "#c9b98f";
-  ctx.lineWidth = 1.5 * zoom;
-  ctx.beginPath();
-  ctx.moveTo(x - ux * L, y - uy * L);
-  ctx.lineTo(x, y);
-  ctx.stroke();
-  // наконечник в точке воткнутия, смотрит по курсу полёта (в тело/стену)
-  ctx.fillStyle = "#8f8a7c";
-  ctx.beginPath();
-  ctx.moveTo(x + ux * 3 * zoom, y + uy * 3 * zoom);
-  ctx.lineTo(
-    x - ux * 2 * zoom + px * 2 * zoom,
-    y - uy * 2 * zoom + py * 2 * zoom,
-  );
-  ctx.lineTo(
-    x - ux * 2 * zoom - px * 2 * zoom,
-    y - uy * 2 * zoom - py * 2 * zoom,
-  );
-  ctx.closePath();
-  ctx.fill();
-  ctx.strokeStyle = "#e0d8c0";
-  ctx.lineWidth = 1.1 * zoom;
-  ctx.beginPath();
-  ctx.moveTo(x - ux * L, y - uy * L);
-  ctx.lineTo(
-    x - ux * L + ux * 3 * zoom + px * 2.2 * zoom,
-    y - uy * L + uy * 3 * zoom + py * 2.2 * zoom,
-  );
-  ctx.moveTo(x - ux * L, y - uy * L);
-  ctx.lineTo(
-    x - ux * L + ux * 3 * zoom - px * 2.2 * zoom,
-    y - uy * L + uy * 3 * zoom - py * 2.2 * zoom,
-  );
-  ctx.stroke();
+  return drawArrowSprite(ctx, SPRTEX.arrow, toX(p.x), toY(p.y), dx, dy, zoom);
 }
 
 function roundRectPath(ctx, x, y, w, h, r) {
@@ -2175,31 +2189,78 @@ function drawInteriorWalls(ctx, b, toX, toY, zoom, player) {
 // глубина актёра по парному тесту (Qwen): актёр ПЕРЕД объектом, если южнее его
 // южной кромки ИЛИ восточнее восточной → рисуется после. Проверяются ближайшие
 // здания, машины, а внутри — стены и мебель активного здания.
-function actorDepth(city, a) {
+function drawSolidDebug(ctx, city, toX, toY, zoom, vis) {
+  const solids = [
+    ...new Set([...city.solidGrid.values()].flatMap((cell) => cell)),
+  ];
+  ctx.save();
+  ctx.strokeStyle = "rgba(80,220,255,0.85)";
+  ctx.lineWidth = Math.max(1, zoom);
+  for (const s of solids) {
+    if (s.ref?.dead || s.ref?.visible === false) continue;
+    if (!vis(s.x + s.w / 2, s.y + s.h / 2, 80, 80)) continue;
+    const points = s.points || [
+      [s.x, s.y],
+      [s.x + s.w, s.y],
+      [s.x + s.w, s.y + s.h],
+      [s.x, s.y + s.h],
+    ];
+    ctx.beginPath();
+    points.forEach(([x, y], i) => {
+      const p = w2s(x, y);
+      if (!i) ctx.moveTo(toX(p.x), toY(p.y));
+      else ctx.lineTo(toX(p.x), toY(p.y));
+    });
+    ctx.closePath();
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+export function actorInFrontOfBuilding(building, actor) {
+  return (
+    actor.y > building.y + building.h ||
+    (actor.x > building.x + building.w && actor.y >= building.y)
+  );
+}
+
+export function exteriorDoorDepth(building, player, playerDepth) {
+  const depth = building.x + building.w + building.y + building.h + 0.02;
+  return actorInFrontOfBuilding(building, player)
+    ? Math.min(depth, playerDepth - 0.02)
+    : depth;
+}
+
+export function buildingDepth(city, building, actors) {
+  const corner = building.x + building.w + building.y + building.h;
+  let depth = corner;
+  const subjects = new Set(actors);
+  const x0 = Math.floor((building.x - 2) / 16);
+  const x1 = Math.floor((building.x + building.w + 2) / 16);
+  const y0 = Math.floor((building.y - 2) / 16);
+  const y1 = Math.floor((building.y + building.h + 2) / 16);
+  for (let cy = y0; cy <= y1; cy++)
+    for (let cx = x0; cx <= x1; cx++) {
+      const cell = city.solidGrid?.get(`${cx},${cy}`);
+      if (cell)
+        for (const solid of cell)
+          if (solid.ref && !solid.ref.dead && solid.ref.visible !== false)
+            subjects.add(solid.ref);
+    }
+  for (const actor of subjects)
+    if (actorInFrontOfBuilding(building, actor))
+      depth = Math.min(depth, actorDepth(city, actor) - 0.02);
+  return depth;
+}
+
+export function carDepth(city, car, actors) {
+  const { w, h } = carDims(car);
+  return buildingDepth(city, { x: car.x, y: car.y, w, h }, actors);
+}
+
+export function actorDepth(city, a) {
   const r = a.r || 0.35;
   let d = a.x + a.y + 0.01;
-  const cx = Math.floor(a.x / 16),
-    cy = Math.floor(a.y / 16);
-  for (let dy = -1; dy <= 1; dy++)
-    for (let dx = -1; dx <= 1; dx++) {
-      const cell = city.buildingGrid?.get(cx + dx + "," + (cy + dy));
-      if (cell)
-        for (const b of cell) {
-          const bx1 = b.x + b.w,
-            by1 = b.y + b.h,
-            bd = bx1 + by1;
-          if (a.x + r > bx1 || a.y + r > by1) d = Math.max(d, bd + 0.01);
-        }
-      const scell = city.solidGrid?.get(cx + dx + "," + (cy + dy));
-      if (scell)
-        for (const s of scell) {
-          if (s.kind !== "car") continue;
-          const cx1 = s.x + s.w,
-            cy1 = s.y + s.h,
-            cd = cx1 + cy1;
-          if (a.x + r > cx1 || a.y + r > cy1) d = Math.max(d, cd + 0.01);
-        }
-    }
   // внутри здания: парный тест по стенам и мебели
   const ib = a._insideB;
   if (ib) {
@@ -2234,7 +2295,7 @@ function drawCorpse(ctx, c, SPR, toX, toY, zoom) {
   const fall = SPRTEX[`${kind}_fall`] || SPRTEX.zombie_fall;
   if (fall) {
     // в рост живого кадра (78) и зеркало по курсу зомби на момент смерти
-    const h = 78 * zoom * (c.scale || 1),
+    const h = 78 * zoom * (c.scale || 1) * (ZTYPES[c.type]?.fallScale || 1),
       w = h * (fall.width / fall.height);
     ctx.translate(toX(p.x), toY(p.y));
     if ((c.face || 1) < 0) ctx.scale(-1, 1);
@@ -2326,6 +2387,11 @@ function drawActor(
     isPlayer &&
     ((combat?.releaseT > 0 && SPRTEX.survivor_bow_release) ||
       (combat?.bowDrawing && SPRTEX.survivor_bow_draw));
+  const attackFrame =
+    isPlayer && combat?.swingT > 0
+      ? PLAYER_ATTACK_FRAMES[combat.swingWeapon]
+      : null;
+  const attackSprite = attackFrame && SPRTEX[attackFrame.key];
   // покадровые наборы по типам врагов; без уникального набора — ходок
   const enemyKind = a.type === "boss" ? "matka" : a.type;
   const zKind =
@@ -2356,6 +2422,7 @@ function drawActor(
       : null);
   const base =
     bowSprite ||
+    attackSprite ||
     zSprite ||
     SPRTEX[isPlayer ? "survivor" : zKind] ||
     SPRTEX.zombie;
@@ -2364,13 +2431,22 @@ function drawActor(
   if (img) {
     const isBow =
       base === SPRTEX.survivor_bow_draw || base === SPRTEX.survivor_bow_release;
+    const isAttack = !!attackSprite && base === attackSprite;
     // кадр бега бегуна нормализован по высоте контента к стойке и слегка
     // крупнее её: бег не должен «усаживать» силуэт
     const runK =
       zKind === "runner" && zState === "walk" ? (zt?.runScale ?? 1) : 1;
     const h = (isBow ? 96 : 78) * zoom * scale * runK; // ~2,4 м — читаемость важнее строгого масштаба (как в PZ)
     const w = h * (img.width / img.height);
-    const aimPoint = isBow && aim ? w2s(aim.x, aim.y) : null;
+    const aimPoint =
+      isBow && aim
+        ? w2s(aim.x, aim.y)
+        : isAttack
+          ? w2s(
+              a.x + Math.cos(combat.swingAng),
+              a.y + Math.sin(combat.swingAng),
+            )
+          : null;
     // профильные покадровые варианты смотрят по курсу движения, а не по прицелу
     const profile = gait === "frames" || gait === "standstep";
     const flip = aimPoint
@@ -2396,8 +2472,8 @@ function drawActor(
     let lx = 0,
       ly = 0;
     if (isPlayer && combat?.swingT > 0) {
-      const t = 1 - combat.swingT / 0.22;
-      const amt = Math.sin(Math.PI * Math.min(1, t * 1.15)) * 0.3;
+      const t = 1 - combat.swingT / MELEE_SWING_TIME;
+      const amt = Math.sin(Math.PI * t) * 0.3;
       const ox = Math.cos(combat.swingAng) * amt,
         oy = Math.sin(combat.swingAng) * amt;
       lx = (ox - oy) * 32 * zoom;
@@ -2411,7 +2487,14 @@ function drawActor(
     }
     if (flip) ctx.scale(-1, 1);
     let bob = 0;
-    if (isBow) ctx.drawImage(img, -w / 2, -h, w, h);
+    if (isBow || isAttack)
+      ctx.drawImage(
+        img,
+        isAttack ? -w * attackFrame.anchorX : -w / 2,
+        -h,
+        w,
+        h,
+      );
     else
       bob = (GAITS[gait] || GAITS.bob)(
         ctx,
@@ -2623,7 +2706,7 @@ function drawTent(ctx, x, y, col, toX, toY, zoom) {
     col === "#6a6252" ? SPRTEX.tent_tan : SPRTEX.tent_olive,
     x,
     y,
-    134,
+    174,
     zoom,
     toX,
     toY,
@@ -2720,6 +2803,12 @@ function drawGarden(ctx, x, y, toX, toY, zoom) {
   }
 }
 
+export function survivorCommandHint(state) {
+  if (state === "following") return "G — ждать";
+  if (state === "waiting") return "G — следовать";
+  return "E — помочь";
+}
+
 function drawSurvivor(ctx, survivor, player, toX, toY, zoom, R) {
   const p = w2s(survivor.x, survivor.y);
   const dx = toX(p.x);
@@ -2772,12 +2861,7 @@ function drawSurvivor(ctx, survivor, player, toX, toY, zoom, R) {
     ctx.fillStyle = "#ece5d0";
     ctx.fillText(survivor.name, dx, dy - 84 * zoom);
     if (survivor.state !== "rescued") {
-      const hint =
-        survivor.state === "following"
-          ? "E — ждать"
-          : survivor.state === "waiting"
-            ? "E — следовать"
-            : "E — помочь";
+      const hint = survivorCommandHint(survivor.state);
       ctx.fillStyle = "#ffb23e";
       ctx.fillText(hint, dx, dy - 70 * zoom);
     }
@@ -2795,58 +2879,85 @@ function drawSurvivor(ctx, survivor, player, toX, toY, zoom, R) {
   }
 }
 
-// доски завала вдоль южной грани (iso 2:1): три поперечины + диагональ
-function drawDoorBarricade(ctx, wx, wy, toX, toY, zoom) {
+function drawStoryDoor(
+  ctx,
+  img,
+  wx,
+  wy,
+  toX,
+  toY,
+  zoom,
+  highlighted,
+  now,
+  R,
+  label,
+) {
   const p = w2s(wx, wy);
-  const dx = toX(p.x),
-    dy = toY(p.y);
-  const ang = Math.atan2(16, 32);
-  const len = 46 * zoom;
   ctx.save();
-  ctx.translate(dx, dy);
-  ctx.lineWidth = 1 * zoom;
-  for (const [hh, tilt] of [
-    [-16, -0.09],
-    [-36, 0.07],
-    [-56, -0.05],
-  ]) {
-    ctx.save();
-    ctx.translate(0, hh * zoom);
-    ctx.rotate(ang + tilt);
-    ctx.fillStyle = "#7a5636";
-    ctx.fillRect(-len / 2, -3.5 * zoom, len, 7 * zoom);
-    ctx.strokeStyle = "#3a2a1a";
-    ctx.strokeRect(-len / 2, -3.5 * zoom, len, 7 * zoom);
-    ctx.restore();
+  if (highlighted) {
+    const glow = getGlowSprite(R, img, 30, 70, zoom);
+    ctx.globalAlpha = 0.6 + 0.25 * Math.sin(now * 4);
+    ctx.setTransform(
+      zoom,
+      0.5 * zoom,
+      0,
+      zoom,
+      toX(p.x) - 17 * zoom,
+      toY(p.y) + 3 * zoom,
+    );
+    ctx.drawImage(glow.canvas, 2 - glow.pad, -72 - glow.pad);
+    ctx.globalAlpha = 1;
   }
-  ctx.rotate(ang - 0.5);
-  ctx.fillStyle = "#6a4a2e";
-  ctx.fillRect(-len * 0.45, -3 * zoom, len * 0.9, 6 * zoom);
-  ctx.strokeStyle = "#3a2a1a";
-  ctx.strokeRect(-len * 0.45, -3 * zoom, len * 0.9, 6 * zoom);
+  ctx.setTransform(
+    zoom,
+    0.5 * zoom,
+    0,
+    zoom,
+    toX(p.x) - 17 * zoom,
+    toY(p.y) + 3 * zoom,
+  );
+  drawDoorLeaf(ctx, img);
   ctx.restore();
+  if (label) {
+    const x = toX(p.x);
+    const y = toY(p.y) - 88 * zoom;
+    ctx.font = `${11 * zoom}px monospace`;
+    ctx.textAlign = "center";
+    ctx.fillStyle = "#0a0c09";
+    ctx.fillText(`${label} · E`, x + 1, y + 1);
+    ctx.fillStyle = "#ffd76a";
+    ctx.fillText(`${label} · E`, x, y);
+    ctx.textAlign = "left";
+    R.drawCalls += 2;
+  }
 }
+
+const STORY_BOOK_IDS = ["motel_registry", "police_log", "school_refusals"];
 
 function drawStoryObject(ctx, object, nearest, toX, toY, zoom) {
   if (object.kind === "target") {
-    const p = w2s(object.x, object.y);
-    const dx = toX(p.x);
-    const dy = toY(p.y);
-    ctx.strokeStyle = "#5a4632";
-    ctx.lineWidth = 4 * zoom;
-    ctx.beginPath();
-    ctx.moveTo(dx, dy);
-    ctx.lineTo(dx, dy - 54 * zoom);
-    ctx.stroke();
-    for (const [radius, color] of [
-      [18, "#e8dfc2"],
-      [12, "#a83a2a"],
-      [5, "#e8dfc2"],
-    ]) {
-      ctx.fillStyle = color;
+    const img = SPRTEX.training_dummy;
+    if (img) drawGroundSprite(ctx, img, object.x, object.y, 52, zoom, toX, toY);
+    else {
+      const p = w2s(object.x, object.y);
+      const dx = toX(p.x);
+      const dy = toY(p.y);
+      ctx.strokeStyle = "#5a4632";
+      ctx.lineWidth = 4 * zoom;
       ctx.beginPath();
-      ctx.arc(dx, dy - 58 * zoom, radius * zoom, 0, 7);
-      ctx.fill();
+      ctx.moveTo(dx, dy);
+      ctx.lineTo(dx, dy - 54 * zoom);
+      ctx.stroke();
+      for (const [radius, color] of [
+        [18, "#e8dfc2"],
+        [12, "#a83a2a"],
+        [5, "#e8dfc2"],
+      ]) {
+        ctx.fillStyle = color;
+        ctx.beginPath();
+        ctx.arc(dx, dy - 58 * zoom, radius * zoom, 0, 7);
+        ctx.fill();
+      }
     }
     return;
   }
@@ -2856,9 +2967,34 @@ function drawStoryObject(ctx, object, nearest, toX, toY, zoom) {
   const genSprite = object.kind === "generator" ? SPRTEX.generator : null;
   if (genSprite)
     drawGroundSprite(ctx, genSprite, object.x, object.y, 64, zoom, toX, toY);
-  const p = w2s(object.x, object.y, object.kind === "document" ? 0.65 : 0.25);
+  const docSprite =
+    object.kind === "document"
+      ? SPRTEX[
+          STORY_BOOK_IDS.includes(object.id) ? "decor_books" : "decor_papers"
+        ]
+      : null;
+  const radioSprite = object.kind === "radio" ? SPRTEX.story_radio : null;
+  const p = w2s(
+    object.x,
+    object.y,
+    object.kind === "document"
+      ? 0.65
+      : radioSprite
+        ? object.spriteHeight || 0.55
+        : 0.25,
+  );
   const dx = toX(p.x);
   const dy = toY(p.y);
+  if (docSprite) {
+    const w = 32 * zoom;
+    const h = w * (docSprite.height / docSprite.width);
+    ctx.drawImage(docSprite, dx - w / 2, dy - h, w, h);
+  }
+  if (radioSprite) {
+    const w = (object.spriteWidth || 42) * zoom;
+    const h = w * (radioSprite.height / radioSprite.width);
+    ctx.drawImage(radioSprite, dx - w / 2, dy - h, w, h);
+  }
   const colors = {
     document: "#e8dfc2",
     radio: "#7a8a6a",
@@ -2871,7 +3007,7 @@ function drawStoryObject(ctx, object, nearest, toX, toY, zoom) {
     vehicle: "#8a9096",
     bed: "#7a8a9a",
   };
-  if (!genSprite) {
+  if (!genSprite && !docSprite && !radioSprite) {
     ctx.fillStyle = colors[object.kind] || "#ffb23e";
     if (["cache", "barricade", "vehicle", "bed"].includes(object.kind)) {
       ctx.beginPath();
@@ -2894,11 +3030,12 @@ function drawStoryObject(ctx, object, nearest, toX, toY, zoom) {
     }
   }
   if (nearest) {
+    const labelOffset = docSprite || radioSprite ? 34 : 23;
     ctx.font = `${11 * zoom}px monospace`;
     ctx.fillStyle = "#0a0c09";
-    ctx.fillText(`${object.name} · E`, dx + 1, dy - 23 * zoom + 1);
+    ctx.fillText(`${object.name} · E`, dx + 1, dy - labelOffset * zoom + 1);
     ctx.fillStyle = "#ffd76a";
-    ctx.fillText(`${object.name} · E`, dx, dy - 23 * zoom);
+    ctx.fillText(`${object.name} · E`, dx, dy - labelOffset * zoom);
     ctx.textAlign = "left";
   }
 }

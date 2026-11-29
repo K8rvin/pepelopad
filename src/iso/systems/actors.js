@@ -29,10 +29,12 @@ export function faceDir(sdx, sdy, prevFace = 1, prevDir = "right") {
   return { face, dir };
 }
 
-export function moveActor(city, a, dx, dy) {
+export function moveActor(city, a, dx, dy, throughBroken = false) {
   const lvl = a.level || 0;
-  if (!solidRectAt(city, a.x + dx, a.y, a.r, null, lvl)) a.x += dx;
-  if (!solidRectAt(city, a.x, a.y + dy, a.r, null, lvl)) a.y += dy;
+  if (!solidRectAt(city, a.x + dx, a.y, a.r, null, lvl, throughBroken))
+    a.x += dx;
+  if (!solidRectAt(city, a.x, a.y + dy, a.r, null, lvl, throughBroken))
+    a.y += dy;
   a.x = clamp(a.x, 1, city.SIZE - 1);
   a.y = clamp(a.y, 1, city.SIZE - 1);
 }

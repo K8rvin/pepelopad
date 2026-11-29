@@ -90,7 +90,12 @@ import { RECIPES } from "./data/recipes.js";
 import { canCraft, craft } from "./systems/craft.js";
 import { createNpcs, npcNear } from "./systems/npcs.js";
 import { playerInside } from "./render/renderer.js";
-import { getInterior, groundWindows } from "./world/interiors.js";
+import {
+  buildingAtPoint,
+  getInterior,
+  groundWindows,
+  windowCrossingTarget,
+} from "./world/interiors.js";
 import {
   createQuests,
   mainQuest,
@@ -159,12 +164,14 @@ import {
 import { noiseProfile } from "./systems/stealth.js";
 import { chooseNewestSave, createYandexPlatform } from "./platform/yandex.js";
 import {
+  chooseInteraction,
   createInteractions,
-  nearestInteraction,
+  objectAvailable,
 } from "./systems/interactions.js";
 import { createSiege } from "./systems/siege.js";
 import { createCampaignRuntime } from "./systems/campaignRuntime.js";
 import { createDialogueUI } from "./ui/dialogue.js";
+import { createDocumentReader } from "./ui/documentReader.js";
 import { createLoading } from "./ui/loading.js";
 import { createHighlightLab, HIGHLIGHT_VARIANTS } from "./ui/highlightlab.js";
 import { createObjective, objectiveState } from "./ui/objective.js";
@@ -307,7 +314,10 @@ export async function boot() {
   const story = createStory();
   const survivors = createSurvivors(city);
   const interactions = createInteractions(city);
+  city.camps = camps;
+  city.base = base;
   city.storyObjects = interactions.objects;
+  buildSolidIndex(city);
   const npcs = createNpcs(city, PITCH, camps, survivors, story);
   const siege = createSiege();
   const stats = createStats();
@@ -412,6 +422,9 @@ export async function boot() {
     }
   };
   let dialogueUI;
+  const documentReader = createDocumentReader({
+    root: document.getElementById("reader"),
+  });
   const campaign = createCampaignRuntime(
     {
       city,
@@ -441,6 +454,7 @@ export async function boot() {
       },
       openHome: () => ui.openHome(),
       sleep: () => sleepAtHome(),
+      readDocument: (id) => documentReader.open(id),
       ending: (id) => showEpilogue(id),
       noise: (radius) => alertNear(city, player.x, player.y, radius, 8),
       rebuild: () => buildSolidIndex(city),
@@ -480,9 +494,9 @@ export async function boot() {
     audio.play("fire");
     say(comic, fire.x, fire.y, "ВЖУХ!", "alert", 1.1);
   };
-  combat.onPractice = (weapon, target) => {
+  combat.onPractice = (weapon, target, damage) => {
     questEvent("practice", { target: weapon });
-    say(comic, target.x, target.y, "Есть!", "heal", 1);
+    say(comic, target.x, target.y, `−${damage}`, "alert", 0.9);
     audio.play("hit");
   };
   combat.onSurvivorHurt = (s) => say(comic, s.x, s.y, "Ай!", "alert", 0.9);
@@ -657,12 +671,14 @@ export async function boot() {
     getBase: () => base,
     onBaseFound: () => {
       if (foundBase(base, city, player)) {
+        buildSolidIndex(city);
         toast("База основана в ближайшем доме. Строй и набирай жителей.");
         audio.play("craft");
       } else toast("Нужен газон рядом с обычным жилым домом.");
     },
     onBaseBuild: (i) => {
       if (baseBuild(base, inv, i)) {
+        buildSolidIndex(city);
         toast("Построено на базе.");
         audio.play("craft");
       }
@@ -705,6 +721,7 @@ export async function boot() {
     },
     getJournal: () => ({ quests, story, stats, survival, combat }),
     onTrack: (id) => campaign.track(id),
+    onReadDocument: (id) => documentReader.open(id),
     onOpenMap: () => map.open(),
   });
 
@@ -752,7 +769,8 @@ export async function boot() {
   }
 
   let zoom = 2; // старт в приближенном виде (по playtest пользователя)
-  const mouse = { x: 0, y: 0 };
+  let debugSolids = false;
+  const mouse = { x: 0, y: 0, active: false };
   function aimPoint() {
     const camS = w2s(cam.x, cam.y);
     const project =
@@ -763,6 +781,7 @@ export async function boot() {
     const r = cv.getBoundingClientRect();
     mouse.x = e.clientX - r.left;
     mouse.y = e.clientY - r.top;
+    mouse.active = true;
   });
   cv.addEventListener("mousedown", (e) => {
     audio.unlock();
@@ -771,7 +790,8 @@ export async function boot() {
       !combat.dead &&
       !ui.isOpen() &&
       !map.isOpen() &&
-      !campaign.dialogue.conversation
+      !campaign.dialogue.conversation &&
+      !documentReader.isOpen()
     ) {
       const w = weaponDef(player.weapon);
       if (w.kind === "throwable") {
@@ -804,7 +824,13 @@ export async function boot() {
     }
   });
   cv.addEventListener("mouseup", (e) => {
-    if (e.button !== 0 || ui.isOpen() || campaign.dialogue.conversation) return;
+    if (
+      e.button !== 0 ||
+      ui.isOpen() ||
+      campaign.dialogue.conversation ||
+      documentReader.isOpen()
+    )
+      return;
     const camS = w2s(cam.x, cam.y);
     const aim = screenToWorld(mouse.x, mouse.y, camS, W, H, zoom);
     if (releaseBow(combat, player, aim, inv, city, mods)) {
@@ -823,6 +849,12 @@ export async function boot() {
       settings.debug = !settings.debug;
       saveSettings(settings, localStorage);
       hud.setDebug(settings.debug);
+      return;
+    }
+    if (documentReader.isOpen()) {
+      e.preventDefault();
+      keys[e.code] = false;
+      if (["KeyE", "Escape"].includes(e.code)) documentReader.close();
       return;
     }
     // экран смерти: только возрождение
@@ -894,6 +926,10 @@ export async function boot() {
       hlLab.toggle();
       e.preventDefault();
     }
+    if (e.code === "F8") {
+      debugSolids = !debugSolids;
+      e.preventDefault();
+    }
     if (e.code === "F7") {
       const s = setMeleeStyle(getMeleeStyle() === "weapon" ? "arc" : "weapon");
       toast(
@@ -937,7 +973,7 @@ export async function boot() {
     // разбить окно
     if (e.code === "KeyB" && !combat.dead) {
       const w = frameState.windowNear;
-      if (w) {
+      if (w && !w.broken) {
         const set = city.brokenWindows.get(w.bid) || new Set();
         set.add(w.key);
         city.brokenWindows.set(w.bid, set);
@@ -1011,6 +1047,7 @@ export async function boot() {
       if (ui.isOpen()) ui.close();
       else if (!base.founded) {
         if (foundBase(base, city, player)) {
+          buildSolidIndex(city);
           toast("База основана в ближайшем доме. Строй и набирай жителей.");
           audio.play("craft");
         } else toast("Нужен газон рядом с обычным жилым домом.");
@@ -1043,7 +1080,7 @@ export async function boot() {
       return;
     }
     if (e.code === "KeyE") {
-      if (search) return;
+      if (e.repeat || search) return;
       // быстрый лут: E — взять верхнюю вещь
       if (ui.isLoot()) {
         ui.quickTake();
@@ -1053,62 +1090,21 @@ export async function boot() {
         ui.close();
         audio.play("uiClose");
       } else if (!combat.dead) {
-        const ib = frameState.insideB;
-        if (ib) {
-          const it = getInterior(city, ib);
-          if (it.stairs) {
-            const sx = ib.x + it.stairs.x + it.stairs.w / 2,
-              sy = ib.y + it.stairs.y + it.stairs.h / 2;
-            if (Math.hypot(player.x - sx, player.y - sy) < 2.2) {
-              if (player.level < ib.floors - 1) {
-                player.level++;
-                toast(`Поднялся на этаж ${player.level + 1}`);
-              } else toast("Выше некуда");
-              return;
-            }
-          }
-        }
-        const object = nearestInteraction(
-          interactions,
-          player.x,
-          player.y,
-          campaign.context(),
-          2.1,
-          lookVector(),
-        );
-        const npc = npcNear(npcs, player.x, player.y);
-        const nearbySurvivor = survivorNear(survivors, player.x, player.y);
-        const survivor =
-          nearbySurvivor?.state === "stranded" ? nearbySurvivor : null;
-        const nearLoot = nearestContainer(
+        const nearC = nearestContainer(
           loot,
           player.x,
           player.y,
           1.6,
           frameState.insideB,
         );
-        const candidates = [
-          object && {
-            kind: "object",
-            value: object,
-            d: Math.hypot(object.x - player.x, object.y - player.y),
-          },
-          npc && {
-            kind: "npc",
-            value: npc,
-            d: Math.hypot(npc.x - player.x, npc.y - player.y),
-          },
-          survivor && {
-            kind: "survivor",
-            value: survivor,
-            d: Math.hypot(survivor.x - player.x, survivor.y - player.y),
-          },
-        ]
-          .filter(Boolean)
-          .sort((a, b) => a.d - b.d);
-        let target = candidates[0];
-        if (target?.kind === "survivor" && nearLoot) target = null;
-        if (target?.kind === "object") {
+        const target = updateInteractionTarget(nearC);
+        if (target?.kind === "stairs") {
+          const ib = target.value.building;
+          if (player.level < ib.floors - 1) {
+            player.level++;
+            toast(`Поднялся на этаж ${player.level + 1}`);
+          } else toast("Выше некуда");
+        } else if (target?.kind === "object") {
           beginStoryInteraction(target.value);
         } else if (target?.kind === "npc") {
           combat.bowDrawing = false;
@@ -1133,66 +1129,51 @@ export async function boot() {
                 : `${s.name} ждёт на месте.`,
             );
           }
+        } else if (target?.kind === "loot") {
+          const c = target.value;
+          search = {
+            c,
+            t: 0,
+            dur: Math.max(0.5, 1.5 - 0.06 * skills.skills.scavenging.level),
+          };
+          say(comic, c.x, c.y, "…", "think", search.dur + 0.4);
+        } else if (target?.kind === "window") {
+          const window = target.value;
+          const inside =
+            buildingAtPoint(city, player.x, player.y)?.id === window.bid;
+          const point = windowCrossingTarget(city, window, inside);
+          if (point) {
+            player.x = point.x;
+            player.y = point.y;
+            cam.x = point.x;
+            cam.y = point.y;
+            toast(inside ? "Вылез наружу." : "Забрался внутрь.");
+            audio.play("door");
+          } else toast("Нет свободного места для перехода.");
+        } else if (target?.kind === "car") {
+          const car = target.value;
+          if (!car.wreck) {
+            enterCar(veh, car, player);
+            audio.play("door");
+            audio.engineStart();
+          } else toast("Машина разбита");
+        } else if (target?.kind === "camp") {
+          campTarget = target.value;
+          ui.openCamp(target.value);
+          audio.play("uiOpen");
         } else if (veh.inCar) {
           exitCar(city, veh, player);
           audio.engineStop();
           audio.play("door");
-        } else {
-          const drivable = nearestCar(
-            city,
-            player.x,
-            player.y,
-            3,
-            (c) => !c.wreck,
-          );
-          if (drivable) {
-            enterCar(veh, drivable, player);
-            audio.play("door");
-            audio.engineStart();
-          } else {
-            const wreck = nearestCar(city, player.x, player.y);
-            if (wreck) toast("Машина разбита");
-            else {
-              const c = nearLoot;
-              if (c) {
-                const contents = loot.opened.has(c.id)
-                  ? loot.opened.get(c.id)
-                  : containerItems(c, mods.lootBonus);
-                if (!contents.some((s) => s)) {
-                  toast("Пусто.");
-                  return;
-                }
-                search = {
-                  c,
-                  t: 0,
-                  dur: Math.max(
-                    0.5,
-                    1.5 - 0.06 * skills.skills.scavenging.level,
-                  ),
-                };
-                say(comic, c.x, c.y, "…", "think", search.dur + 0.4);
-              }
-            }
-          }
-        }
-        const camp = campNear(camps, player.x, player.y);
-        if (
-          !target &&
-          camp &&
-          !veh.inCar &&
-          !loot.nearest &&
-          !nearestCar(city, player.x, player.y)
-        ) {
-          campTarget = camp;
-          ui.openCamp(camp);
-          audio.play("uiOpen");
         }
       }
     }
     if (e.code === "Escape") {
       if (ui.isOpen()) {
-        ui.close();
-        audio.play("uiClose");
+        if (!ui.closeSlotActions()) {
+          ui.close();
+          audio.play("uiClose");
+        }
       } else if (!campaign.close()) {
       } else setPaused(!paused);
     }
@@ -1205,6 +1186,36 @@ export async function boot() {
     paused = v;
     pauseEl.style.display = v ? "flex" : "none";
   }
+  cv.addEventListener(
+    "wheel",
+    (e) => {
+      if (
+        combat.dead ||
+        veh.inCar ||
+        paused ||
+        ui.isOpen() ||
+        map.isOpen() ||
+        campaign.dialogue.conversation ||
+        documentReader.isOpen()
+      )
+        return;
+      e.preventDefault();
+      const owned = ["bow", "bat", "knife", "molotov"].filter(
+        (id) => id === "bow" || countItem(inv, id) > 0,
+      );
+      if (!owned.length) return;
+      const current = owned.indexOf(player.weapon);
+      const direction = e.deltaY > 0 ? 1 : -1;
+      const next =
+        current < 0
+          ? direction > 0
+            ? 0
+            : owned.length - 1
+          : (current + direction + owned.length) % owned.length;
+      equipWeapon(owned[next]);
+    },
+    { passive: false },
+  );
   document
     .getElementById("pContinue")
     .addEventListener("click", () => setPaused(false));
@@ -1334,15 +1345,19 @@ export async function boot() {
     const g = (stage?.goals || []).find((k) => !goalDone(k, prog));
     if (!g) return "";
     const label = g.label || goalText(g, prog);
-    if (g.type === "search")
-      return loot.nearest
-        ? `E — обыскать: ${CONTAINER_NAMES[loot.nearest.kind] || "ящик"}`
+    if (g.type === "search") {
+      const target = frameState.interaction;
+      return target?.kind === "loot"
+        ? `E — обыскать: ${CONTAINER_NAMES[target.value.kind] || "ящик"}`
         : `Обыщи: ${label} (маркер ведёт)`;
+    }
     if (g.type === "craft")
       return `C — крафт: ${g.label || ITEMS[g.target]?.name || g.target}`;
     if (g.type === "talk") {
-      const n = npcNear(npcs, player.x, player.y);
-      return n ? `E — говорить: ${n.name}` : `Найди: ${label} (маркер ведёт)`;
+      const target = frameState.interaction;
+      return target?.kind === "npc"
+        ? `E — говорить: ${target.value.name}`
+        : `Найди: ${label} (маркер ведёт)`;
     }
     if (g.type === "interact" || g.type === "repair")
       return interactions.nearest
@@ -1350,7 +1365,9 @@ export async function boot() {
         : `Найди: ${label} (маркер ведёт)`;
     if (g.type === "visit") return `Иди к маркеру: ${label}`;
     if (g.type === "deliver")
-      return `Отнеси: ${label}${g.npc ? ` → ${g.npc}` : ""}`;
+      return `Отнеси: ${label}${
+        g.npc ? ` → ${npcs.find((n) => n.id === g.npc)?.name || g.npc}` : ""
+      }`;
     if (g.type === "practice") {
       const key = { bow: 1, bat: 2, knife: 3 }[g.target];
       const wn = WEAPONS[g.target]?.name || g.target;
@@ -1376,10 +1393,9 @@ export async function boot() {
     onAdvance: () => campaign.advance(),
   });
 
-  // направление взгляда для E: при натяжении лука — по прицелу, иначе по
-  // экранному курсу персонажа (мировые векторы сторон iso 2:1)
+  // направление для E — курсор после первого движения мыши; до него — курс персонажа
   function lookVector() {
-    if (combat.bowDrawing) {
+    if (mouse.active) {
       const camS = w2s(cam.x, cam.y);
       const a = screenToWorld(mouse.x, mouse.y, camS, W, H, zoom);
       const dx = a.x - player.x,
@@ -1394,6 +1410,103 @@ export async function boot() {
       up: [-1, -1],
     }[player.dir || "right"];
     return { x: v[0] * Math.SQRT1_2, y: v[1] * Math.SQRT1_2 };
+  }
+
+  function updateInteractionTarget(nearC) {
+    const candidates = [];
+    const add = (kind, value, key = `${kind}:${value.id}`) => {
+      const height =
+        kind === "npc" || kind === "survivor"
+          ? 1
+          : kind === "loot" || kind === "window"
+            ? 0.5
+            : kind === "object" && value.kind === "radio"
+              ? value.spriteHeight || 0.55
+              : kind === "object" && value.kind === "door"
+                ? 1
+                : 0;
+      const point = w2s(value.x, value.y, height);
+      const camS = w2s(cam.x, cam.y);
+      const screenDistance = mouse.active
+        ? Math.hypot(
+            (point.x - camS.x) * zoom + W / 2 - mouse.x,
+            (point.y - camS.y) * zoom + H / 2 - mouse.y,
+          )
+        : null;
+      candidates.push({
+        kind,
+        value,
+        key,
+        x: value.x,
+        y: value.y,
+        screenDistance,
+      });
+    };
+    for (const object of interactions.objects)
+      if (
+        object.action !== "none" &&
+        objectAvailable(object, campaign.context()) &&
+        Math.hypot(object.x - player.x, object.y - player.y) < 2.1
+      )
+        add("object", object);
+    for (const npc of npcs)
+      if (!npc.hidden && Math.hypot(npc.x - player.x, npc.y - player.y) < 2.2)
+        add("npc", npc);
+    if (!nearC)
+      for (const survivor of survivors)
+        if (
+          !survivor.hidden &&
+          survivor.state === "stranded" &&
+          Math.hypot(survivor.x - player.x, survivor.y - player.y) < 2.2
+        )
+          add("survivor", survivor);
+    if (nearC) {
+      const contents = loot.opened.has(nearC.id)
+        ? loot.opened.get(nearC.id)
+        : containerItems(nearC, mods.lootBonus);
+      if (contents.some((s) => s)) add("loot", nearC, `loot:${nearC.id}`);
+    }
+    if (!veh.inCar) {
+      const car =
+        nearestCar(city, player.x, player.y, 3, (item) => !item.wreck) ||
+        nearestCar(city, player.x, player.y, 3);
+      if (car) add("car", car, `car:${car.vid}`);
+    }
+    const ib = frameState.insideB;
+    const stairs = ib && getInterior(city, ib).stairs;
+    if (stairs) {
+      const value = {
+        id: ib.id,
+        x: ib.x + stairs.x + stairs.w / 2,
+        y: ib.y + stairs.y + stairs.h / 2,
+        building: ib,
+      };
+      if (Math.hypot(player.x - value.x, player.y - value.y) < 2.2)
+        add("stairs", value, `stairs:${ib.id}`);
+    }
+    const window = frameState.windowNear;
+    if (window?.broken)
+      add(
+        "window",
+        { ...window, id: `${window.bid}:${window.key}` },
+        `window:${window.bid}:${window.key}`,
+      );
+    if (!candidates.length && !veh.inCar) {
+      const camp = campNear(camps, player.x, player.y);
+      if (camp) add("camp", camp);
+    }
+    frameState.interaction = chooseInteraction(
+      candidates,
+      player.x,
+      player.y,
+      lookVector(),
+      frameState.interaction?.key,
+    );
+    interactions.nearest =
+      frameState.interaction?.kind === "object"
+        ? frameState.interaction.value
+        : null;
+    return frameState.interaction;
   }
 
   function beginStoryInteraction(object) {
@@ -1495,7 +1608,8 @@ export async function boot() {
         name: WEAPONS[w.id].name,
         kind: WEAPONS[w.id].kind,
         count: countItem(inv, w.id),
-        owned: countItem(inv, w.id) > 0 || player.weapon === w.id,
+        owned:
+          w.id === "bow" || countItem(inv, w.id) > 0 || player.weapon === w.id,
         active: player.weapon === w.id,
       })),
       fists: player.weapon === "fists",
@@ -1546,6 +1660,7 @@ export async function boot() {
       npcs,
       survivors,
       interactions,
+      interactionTarget: frameState.interaction,
       story,
       siege,
       stairsNear: frameState.stairsNear,
@@ -1575,6 +1690,7 @@ export async function boot() {
           .map((g) => g.target);
       })(),
       highlight: highlightVariant,
+      showSolids: debugSolids,
     };
   }
 
@@ -1598,6 +1714,7 @@ export async function boot() {
       menuOpen: menu.isOpen(),
       dialogueOpen: !!campaign.dialogue.conversation,
       tutorialModal: isTutorialCraft(quests) && ui.isOpen(),
+      documentOpen: documentReader.isOpen(),
     });
     reportGameplay(simulationPaused);
     if (simulationPaused) {
@@ -1723,14 +1840,7 @@ export async function boot() {
         : containerItems(nearC, mods.lootBonus)
       : null;
     loot.nearest = nearC && nearItems.some((s) => s) ? nearC : null;
-    interactions.nearest = nearestInteraction(
-      interactions,
-      player.x,
-      player.y,
-      campaign.context(),
-      2.1,
-      lookVector(),
-    );
+    updateInteractionTarget(nearC);
     const luStarted = updateLevelUp(levelFx, dt);
     if (luStarted) {
       showLevelUpBanner(luStarted);
@@ -1790,13 +1900,15 @@ export async function boot() {
             if (!b.floors) continue;
             const broken = city.brokenWindows.get(b.id);
             for (const w of groundWindows(b)) {
-              if (broken && broken.has(w.face + ":" + w.u)) continue;
+              const key = w.face + ":" + w.u;
               if (Math.hypot(player.x - w.x, player.y - w.y) < 1.5) {
                 frameState.windowNear = {
                   bid: b.id,
-                  key: w.face + ":" + w.u,
+                  key,
+                  face: w.face,
                   x: w.x,
                   y: w.y,
+                  broken: !!broken?.has(key),
                 };
               }
             }

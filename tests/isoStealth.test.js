@@ -5,7 +5,11 @@ import {
   updatePlayer,
   updateZombies,
 } from "../src/iso/systems/actors.js";
-import { buildBuildingGrid } from "../src/iso/world/interiors.js";
+import {
+  buildBuildingGrid,
+  solidInteriorAt,
+  windowCrossingTarget,
+} from "../src/iso/world/interiors.js";
 
 function openCity() {
   return {
@@ -86,6 +90,16 @@ describe("прямая видимость", () => {
     expect(hasLineOfSight(city, inside, { ...player(45, 55), level: 1 })).toBe(
       false,
     );
+  });
+  it("разбитое окно блокирует движение, но пропускает LOS через специальный режим", () => {
+    const city = cityWithWall();
+    city.brokenWindows.set(1, new Set(["S:4"]));
+    expect(solidInteriorAt(city, 44, 50, 0.1)).toBe(true);
+    expect(solidInteriorAt(city, 44, 50, 0.1, 0, true)).toBe(false);
+    expect(hasLineOfSight(city, player(44, 55), player(44, 48))).toBe(true);
+    const window = { bid: 1, key: "S:4", face: "S", x: 44, y: 50 };
+    expect(windowCrossingTarget(city, window, false).y).toBeLessThan(50);
+    expect(windowCrossingTarget(city, window, true).y).toBeGreaterThan(50);
   });
 });
 

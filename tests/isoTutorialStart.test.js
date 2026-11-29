@@ -14,7 +14,7 @@ import { createNpcs } from "../src/iso/systems/npcs.js";
 import { createCombat } from "../src/iso/systems/combat.js";
 import { createSurvival } from "../src/iso/systems/survival.js";
 import { createSiege } from "../src/iso/systems/siege.js";
-import { createLoot } from "../src/iso/systems/loot.js";
+import { createLoot, openContainer } from "../src/iso/systems/loot.js";
 import { createCampaignRuntime } from "../src/iso/systems/campaignRuntime.js";
 import { selectDialogue } from "../src/iso/systems/dialogue.js";
 import { ALL_QUESTS } from "../src/iso/data/quests.js";
@@ -101,5 +101,37 @@ describe("старт обучения: маркеры и диалоги", () => 
     }
     f.quests.stages.m00 = 3;
     expect(selectDialogue("oleg", ctx)?.id).toBe("oleg_tutorial");
+  });
+  it("ящики, открытые до visit, засчитываются при активации поиска без повторного лута", () => {
+    const f = fixture();
+    for (const id of [
+      "gas_training_wood",
+      "gas_training_blade",
+      "gas_training_medical",
+    ]) {
+      const container = f.loot.containers.find((c) => c.id === id);
+      openContainer(f.loot, container);
+    }
+    f.campaign.event("visit", { target: "gas" });
+    expect(f.quests.stages.m00).toBe(2);
+    const snapshot = JSON.stringify(f.quests);
+    f.campaign.sync();
+    expect(JSON.stringify(f.quests)).toBe(snapshot);
+  });
+  it("частичный ранний обыск оставляет только незавершённый ящик", () => {
+    const f = fixture();
+    for (const id of ["gas_training_wood", "gas_training_blade"])
+      openContainer(
+        f.loot,
+        f.loot.containers.find((c) => c.id === id),
+      );
+    f.campaign.event("visit", { target: "gas" });
+    expect(f.quests.stages.m00).toBe(1);
+    expect(questTarget(f.quests, ALL_QUESTS)).toEqual({
+      container: "gas_training_medical",
+      name: "Медицинский ящик",
+    });
+    f.campaign.event("search", { target: "gas_training_medical" });
+    expect(f.quests.stages.m00).toBe(2);
   });
 });

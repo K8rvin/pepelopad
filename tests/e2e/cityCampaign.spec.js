@@ -46,6 +46,8 @@ async function object(page, id, wait = 1200) {
   await page.waitForTimeout(100);
   await page.keyboard.press("KeyE");
   await page.waitForTimeout(wait);
+  if (await page.locator("#reader").isVisible())
+    await page.keyboard.press("Escape");
 }
 
 async function talk(page, id, choice = null) {

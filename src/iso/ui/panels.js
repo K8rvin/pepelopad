@@ -51,6 +51,7 @@ export function createUI({
   onHomePut,
   getJournal,
   onTrack,
+  onReadDocument,
   onOpenMap,
 }) {
   const root = document.getElementById("ui");
@@ -59,7 +60,7 @@ export function createUI({
   let lootTarget = null;
   let trunkCar = null;
   let campTarget = null;
-  let ctxSlot = -1; // слот с открытым контекстным меню
+  let ctxSlot = -1; // выбранный слот рюкзака
 
   function close() {
     mode = null;
@@ -75,6 +76,19 @@ export function createUI({
   function isOpen() {
     return mode !== null;
   }
+
+  function closeSlotActions() {
+    if (ctxSlot < 0) return false;
+    ctxSlot = -1;
+    render();
+    return true;
+  }
+
+  root.addEventListener("click", (event) => {
+    if (ctxSlot < 0 || event.target.closest(".slot[data-slot], .item-actions"))
+      return;
+    closeSlotActions();
+  });
 
   // действия предмета по клику на ячейку
   function slotActions(s, i) {
@@ -99,20 +113,23 @@ export function createUI({
     if (MELEE_ITEMS.includes(s.id) || THROWABLE_ITEMS.includes(s.id))
       btns.push(`<button data-act="equip">Взять в руки</button>`);
     if (!def.unique) btns.push(`<button data-act="drop">Выбросить</button>`);
-    return `<div class="ctxmenu" data-slot="${i}">${btns.join("")}</div>`;
+    return `<div class="item-actions" data-slot="${i}">
+      <div class="item-caption"><span class="item-name">${def.name}</span><span class="item-count">Количество: ${s.n}</span></div>
+      <div class="item-buttons">${btns.join("")}</div></div>`;
   }
 
   function slotHtml(s, i) {
     const sel = ctxSlot === i ? " sel" : "";
     if (!s) return `<div class="slot"></div>`;
     const def = ITEMS[s.id];
-    return `<div class="slot${sel}" data-slot="${i}" title="${def.name}">${iconHtml(s.id, 24)}<span class="n">${s.n}</span>${slotActions(s, i)}</div>`;
+    return `<div class="slot${sel}" data-slot="${i}" title="${def.name}">${iconHtml(s.id, 36)}<span class="n">${s.n}</span></div>`;
   }
 
   function invPanel() {
     const inv = getInventory();
     return `<div class="panel"><h3>Рюкзак</h3><div class="grid">${inv.slots.map(slotHtml).join("")}</div>
-      <div class="hint">клик по предмету — действия · I / Tab / Esc — закрыть</div></div>`;
+      ${slotActions(inv.slots[ctxSlot], ctxSlot)}
+      <div class="hint">клик по предмету — действия · повторный клик / Esc — скрыть действия</div></div>`;
   }
 
   function lootPanel() {
@@ -136,6 +153,7 @@ export function createUI({
       <div class="loot-list">${rows || '<div class="dim">пусто</div>'}</div>
       <button id="takeAll">Взять всё (Space)</button>
       <h3>Рюкзак</h3><div class="grid">${inv.slots.map(slotHtml).join("")}</div>
+      ${slotActions(inv.slots[ctxSlot], ctxSlot)}
       <div class="hint">клик по предмету — действия · E — верхняя вещь · Space — всё · Esc — закрыть</div></div>`;
   }
 
@@ -182,7 +200,7 @@ export function createUI({
           if (!s)
             return `<div class="slot" data-side="${side}" data-slot="${i}"></div>`;
           const def = ITEMS[s.id];
-          return `<div class="slot" data-side="${side}" data-slot="${i}" title="${def.name}">${iconHtml(s.id, 24)}<span class="n">${s.n}</span></div>`;
+          return `<div class="slot" data-side="${side}" data-slot="${i}" title="${def.name}">${iconHtml(s.id, 36)}<span class="n">${s.n}</span></div>`;
         })
         .join("");
     return `<div class="panel wide"><h3>Багажник (${tr.size} слотов)</h3>
@@ -267,7 +285,7 @@ export function createUI({
           if (!s)
             return `<div class="slot" data-side="${side}" data-slot="${i}"></div>`;
           const d = ITEMS[s.id];
-          return `<div class="slot" data-side="${side}" data-slot="${i}" title="${d.name}">${iconHtml(s.id, 24)}<span class="n">${s.n}</span></div>`;
+          return `<div class="slot" data-side="${side}" data-slot="${i}" title="${d.name}">${iconHtml(s.id, 36)}<span class="n">${s.n}</span></div>`;
         })
         .join("");
     return `<div class="panel wide"><h3>База · жителей ${b.residents}/${baseCapacity(b)} · защита ${baseDefense(b)}</h3>
@@ -285,7 +303,7 @@ export function createUI({
         .map((s, i) => {
           if (!s)
             return `<div class="slot" data-side="${side}" data-slot="${i}"></div>`;
-          return `<div class="slot" data-side="${side}" data-slot="${i}" title="${ITEMS[s.id].name}">${iconHtml(s.id, 24)}<span class="n">${s.n}</span></div>`;
+          return `<div class="slot" data-side="${side}" data-slot="${i}" title="${ITEMS[s.id].name}">${iconHtml(s.id, 36)}<span class="n">${s.n}</span></div>`;
         })
         .join("");
     return `<div class="panel wide"><h3>Номер Дэна</h3><div class="j-desc">Личный ящик · кровать · возрождение в мотеле</div><h3>Ящик</h3><div class="grid">${grid(home.storage, "home")}</div><h3>Рюкзак</h3><div class="grid">${grid(inv.slots, "inv")}</div><div class="hint">клик по предмету — переложить · E / Esc — закрыть</div></div>`;
@@ -311,12 +329,12 @@ export function createUI({
     return `<div class="panel wide"><h3>Справка</h3>
       <div class="menu-controls" style="display:block">
         WASD — движение / руль · Shift — бег (стамина) · ЛКМ — лук / ближний удар / бросок<br>
-        E — обыск / сесть / лестница / диалог / сюжетное действие · у спутника — следовать / ждать<br>
+        E — обыск / сесть / лестница / диалог / сюжетное действие<br>
         В диалоге E / Space / Enter или клик — дальше, 1/2/3 — ответ · в окне лута E — взять верхнюю вещь<br>
         Space — взять всё (в окне лута) · I — рюкзак · C — крафт · P — персонаж<br>
         TAB — панель с вкладками · M — карта · J — журнал · Q — еда · H — бинт (снимает инфекцию)<br>
         T — багажник · F — заправить · Y — ремонт машины деталью · V — база · G — спутник следует / ждёт<br>
-        B — разбить окно · X — спуск с этажа · 1/2/3/4 — лук/бита/нож/Молотов · R — возрождение · Esc — пауза
+        B — разбить окно · E — войти/выйти через разбитое · X — спуск с этажа · 1/2/3/4 — лук/бита/нож/Молотов · R — возрождение · Esc — пауза
       </div>
       <div class="hint">Ставки: голод на нуле и инфекция точат HP; спринт тратит стамину; укус может заразить.</div>
     </div>`;
@@ -363,13 +381,19 @@ export function createUI({
       .forEach((b) =>
         b.addEventListener("click", () => openTab(b.dataset.tab)),
       );
-    if (mode === "journal")
+    if (mode === "journal") {
       root.querySelectorAll("button[data-track]").forEach((button) =>
         button.addEventListener("click", () => {
           onTrack?.(button.dataset.track);
           render();
         }),
       );
+      root.querySelectorAll("button[data-read]").forEach((button) =>
+        button.addEventListener("click", () => {
+          onReadDocument?.(button.dataset.read);
+        }),
+      );
+    }
     if (mode === "base") {
       root.querySelectorAll("button[data-base]").forEach((btn) =>
         btn.addEventListener("click", () => {
@@ -425,23 +449,23 @@ export function createUI({
       );
       return;
     }
-    // слоты: клик → контекстное меню действий
-    root.querySelectorAll(".slot[data-slot]").forEach((el) =>
-      el.addEventListener("click", (e) => {
-        const i = Number(el.dataset.slot);
-        const actBtn = e.target.closest("button[data-act]");
-        if (actBtn) {
-          const inv = getInventory();
-          const s = inv.slots[i];
-          if (s) {
-            if (actBtn.dataset.act === "use") onUse?.(s.id);
-            if (actBtn.dataset.act === "equip") onEquip?.(s.id);
-            if (actBtn.dataset.act === "drop") onDrop?.(i);
-          }
-          ctxSlot = -1;
-        } else {
-          ctxSlot = ctxSlot === i ? -1 : i;
+    root.querySelectorAll(".item-actions button[data-act]").forEach((btn) =>
+      btn.addEventListener("click", () => {
+        const i = Number(btn.closest(".item-actions").dataset.slot);
+        const s = getInventory().slots[i];
+        if (s) {
+          if (btn.dataset.act === "use") onUse?.(s.id);
+          if (btn.dataset.act === "equip") onEquip?.(s.id);
+          if (btn.dataset.act === "drop") onDrop?.(i);
         }
+        ctxSlot = -1;
+        render();
+      }),
+    );
+    root.querySelectorAll(".slot[data-slot]:not([data-side])").forEach((el) =>
+      el.addEventListener("click", () => {
+        const i = Number(el.dataset.slot);
+        ctxSlot = ctxSlot === i ? -1 : i;
         render();
       }),
     );
@@ -470,6 +494,7 @@ export function createUI({
   return {
     close,
     isOpen,
+    closeSlotActions,
     render,
     openInventory() {
       mode = "inv";

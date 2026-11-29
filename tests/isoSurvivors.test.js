@@ -9,8 +9,15 @@ import { createCamps } from "../src/iso/systems/camps.js";
 import { createCombat, updateCombat } from "../src/iso/systems/combat.js";
 import { initCombat } from "../src/iso/systems/combat.js";
 import { spawnZombie } from "../src/iso/systems/actors.js";
+import { survivorCommandHint } from "../src/iso/render/renderer.js";
 
 describe("сопровождение выживших", () => {
+  it("показывает G для команды следовать/ждать и оставляет E для помощи", () => {
+    expect(survivorCommandHint("following")).toBe("G — ждать");
+    expect(survivorCommandHint("waiting")).toBe("G — следовать");
+    expect(survivorCommandHint("stranded")).toBe("E — помочь");
+  });
+
   it("следует, ждёт и остаётся на месте при посадке в машину", () => {
     const city = createCity(11, 9);
     const camps = createCamps(city);

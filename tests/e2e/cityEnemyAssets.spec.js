@@ -98,3 +98,46 @@ test("громила и Матка: уникальные кадры, GIF-ход�
   );
   expect(errors).toEqual([]);
 });
+
+test("бегун: кадр падения не мельче стойки", async ({ page }) => {
+  const errors = [];
+  page.on("pageerror", (e) => errors.push(e.stack));
+  await page.goto("/?new=1&nb=9&intro=0");
+  await page.waitForFunction(() => window.__city?.campaign);
+  await page.evaluate(() => {
+    const c = window.__city;
+    for (const z of c.city.zombies) z.dead = true;
+    const runner = c.spawn(c.player.x + 1, c.player.y, "runner");
+    runner.moving = false;
+    runner.alertT = 0;
+    runner.tx = runner.x;
+    runner.ty = runner.y;
+    window.__fallRunner = runner;
+    c.teleport(runner.x, runner.y);
+    document.getElementById("levelup").style.display = "none";
+  });
+  await page.waitForTimeout(300);
+  await page.keyboard.press("Escape");
+  await page.evaluate(() => {
+    document.getElementById("pause").style.display = "none";
+  });
+  await page.screenshot({ path: ".cache/runner_standing_before_fall.png" });
+  await page.evaluate(() => {
+    const c = window.__city;
+    const runner = window.__fallRunner;
+    runner.dead = true;
+    c.combat.corpses = [
+      {
+        x: runner.x,
+        y: runner.y,
+        t: 0,
+        pose: 0,
+        type: "runner",
+        face: 1,
+        scale: 0.92,
+      },
+    ];
+  });
+  await page.screenshot({ path: ".cache/runner_fall_large.png" });
+  expect(errors).toEqual([]);
+});

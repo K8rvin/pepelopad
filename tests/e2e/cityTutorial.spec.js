@@ -92,6 +92,11 @@ test("обучение на АЗС: лут, крафт, пауза, портре
   await expect
     .poll(() => page.evaluate(() => window.__city.quests.stages.m00))
     .toBe(2);
+  expect(
+    await page.evaluate(() =>
+      window.__city.inv.slots.some((s) => s?.id === "bat" && s.n === 1),
+    ),
+  ).toBe(true);
 
   await page.keyboard.press("KeyC");
   await expect(page.locator("#ui .loot-row.tutorial")).toHaveCount(3);
@@ -292,10 +297,16 @@ test("портреты: загрузка файлов, Лена→Маша и р
   const dan = page.locator('#dlg img[data-portrait="dan"]');
   await expect(dan).toBeVisible();
   expect(await dan.getAttribute("src")).toContain("portrait_gg.png");
-  await page.keyboard.press("KeyE");
-  await expect(page.locator("#dlg .dlg-line")).toContainText(
-    "Мы столько лет не виделись",
-  );
+  const remaining = await page.evaluate(() => {
+    const dialogue = window.__city.campaign.dialogue;
+    return dialogue.conversation.lines.length - dialogue.line - 1;
+  });
+  for (let i = 0; i < remaining; i++) await page.keyboard.press("KeyE");
+  expect(
+    await page.evaluate(() =>
+      window.__city.campaign.dialogue.conversation.lines.join(" "),
+    ),
+  ).toContain("Мы столько лет не виделись");
   await expect(page.locator("#dlg .dlg-choices button")).toHaveCount(3);
   expect(errors).toEqual([]);
 });

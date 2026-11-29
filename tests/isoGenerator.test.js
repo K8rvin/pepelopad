@@ -80,3 +80,35 @@ describe("генератор мотеля", () => {
     expect(f.story.generatorOn).toBe(true);
   });
 });
+
+describe("генератор городских объектов", () => {
+  it("здания не пересекаются физически", () => {
+    for (const seed of [11, 23]) {
+      const city = createCity(seed, 4);
+      for (let i = 0; i < city.buildings.length; i++)
+        for (let j = i + 1; j < city.buildings.length; j++) {
+          const a = city.buildings[i];
+          const b = city.buildings[j];
+          const overlap =
+            Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x) > 0 &&
+            Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y) > 0;
+          expect(overlap, `${seed}: ${a.id}/${b.id}`).toBe(false);
+        }
+    }
+  });
+
+  it("АЗС имеет навес и две физические колонки", () => {
+    const city = createCity(11, 9);
+    const station = city.gasStations[0];
+    expect(station).toBeTruthy();
+    expect(station.pumps).toHaveLength(2);
+    expect(station.w).toBeGreaterThan(8);
+    const bodies = [
+      ...new Set([...city.solidGrid.values()].flatMap((cell) => cell)),
+    ];
+    expect(bodies.filter((body) => body.kind === "fuelPump")).toHaveLength(2);
+    expect(bodies.filter((body) => body.kind === "canopyPillar")).toHaveLength(
+      4,
+    );
+  });
+});

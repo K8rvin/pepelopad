@@ -31,7 +31,7 @@ import {
 } from "../src/iso/systems/pause.js";
 
 describe("материалы и рецепты обучения", () => {
-  it("три ящика АЗС дают фиксированные ресурсы для стрел, ножа и аптечки", () => {
+  it("три ящика АЗС дают биту и фиксированные ресурсы для стрел, ножа и аптечки", () => {
     const city = createCity(11, 9);
     const loot = createLoot(city);
     const inv = createInventory(24);
@@ -54,6 +54,7 @@ describe("материалы и рецепты обучения", () => {
         ),
         id,
       ).toBe(true);
+    expect(countItem(inv, "bat")).toBe(1);
     expect(countItem(inv, "arrow")).toBe(6);
     expect(countItem(inv, "knife")).toBe(1);
     expect(countItem(inv, "medkit")).toBe(1);
@@ -140,7 +141,11 @@ describe("учебная мишень", () => {
     const combat = createCombat();
     initCombat(11);
     const hits = [];
-    combat.onPractice = (weapon) => hits.push(weapon);
+    const damages = [];
+    combat.onPractice = (weapon, target, damage) => {
+      hits.push(weapon);
+      damages.push(damage);
+    };
 
     combat.bowDrawing = true;
     combat.bowCharge = 1;
@@ -175,6 +180,7 @@ describe("учебная мишень", () => {
         [],
       );
     expect(hits).toEqual(["bow"]);
+    expect(damages[0]).toBeGreaterThan(0);
 
     player.x = target.x - 1;
     player.y = target.y;
@@ -186,5 +192,6 @@ describe("учебная мишень", () => {
       WEAPONS.knife,
     );
     expect(hits).toEqual(["bow", "knife"]);
+    expect(damages).toEqual([34, WEAPONS.knife.dmg]);
   });
 });

@@ -6,7 +6,13 @@ import {
   PITCH,
   POIS,
 } from "../src/iso/world/cityGen.js";
-import { occludesPlayer } from "../src/iso/render/renderer.js";
+import {
+  actorDepth,
+  actorInFrontOfBuilding,
+  buildingDepth,
+  exteriorDoorDepth,
+  occludesPlayer,
+} from "../src/iso/render/renderer.js";
 import { tileAt } from "../src/iso/world/cityGen.js";
 import { T_GRASS, T_SIDEWALK } from "../src/iso/render/tiles.js";
 import {
@@ -152,6 +158,57 @@ describe("видимость: здание фейдится, когда пряч
 
   it("игрок сбоку вне экрана спрайта — не фейдим", () => {
     expect(occludesPlayer(b, 40, 12)).toBe(false);
+  });
+});
+
+describe("глубина актёра относительно фасада", () => {
+  const b = { id: 0, x: 10, y: 10, w: 10, h: 8, floors: 1 };
+  const city = {
+    buildingGrid: new Map([["0,0", [b]]]),
+    solidGrid: new Map(),
+  };
+  const depth = (x, y) => actorDepth(city, { x, y, r: 0.35 });
+  const buildingCorner = b.x + b.w + b.y + b.h;
+
+  it("северо-восточний задний сектор не получает восточный boost и не выходит на крышу", () => {
+    expect(depth(20.6, 8.5)).toBeLessThan(buildingCorner);
+    expect(depth(24, 5)).toBeLessThan(buildingCorner);
+  });
+
+  it("прямая пара здание-игрок сохраняет фасад перед персонажем снаружи", () => {
+    const building = { x: 34, y: 63, w: 13, h: 8 };
+    expect(actorInFrontOfBuilding(building, { x: 41, y: 72.4 })).toBe(true);
+    expect(actorInFrontOfBuilding(building, { x: 48, y: 62 })).toBe(false);
+  });
+
+  it("перед стенами здание уступает актёру без общего boost", () => {
+    for (const actor of [
+      { x: 20.6, y: 14, r: 0.35 },
+      { x: 15, y: 18.6, r: 0.35 },
+    ]) {
+      expect(actorDepth(city, actor)).toBeCloseTo(actor.x + actor.y + 0.01, 8);
+      expect(buildingDepth(city, b, [actor])).toBeLessThan(
+        actorDepth(city, actor),
+      );
+    }
+  });
+
+  it("передний уличный предмет не исчезает за фасадом", () => {
+    const container = { x: 15, y: 18.8 };
+    expect(buildingDepth(city, b, [container])).toBeLessThan(
+      actorDepth(city, container),
+    );
+  });
+
+  it("дверь не перекрывает игрока перед фасадом, но перекрывает за зданием", () => {
+    const front = { x: 15, y: 18.6, r: 0.35 };
+    const behind = { x: 15, y: 8.5, r: 0.35 };
+    const frontDepth = actorDepth(city, front);
+    const behindDepth = actorDepth(city, behind);
+    expect(exteriorDoorDepth(b, front, frontDepth)).toBeLessThan(frontDepth);
+    expect(exteriorDoorDepth(b, behind, behindDepth)).toBeGreaterThan(
+      behindDepth,
+    );
   });
 });
 

@@ -10,8 +10,16 @@ import {
   T_SAND,
   T_FLOOR,
 } from "../render/tiles.js";
-import { buildBuildingGrid, solidInteriorAt } from "./interiors.js";
+import { buildBuildingGrid, distToSeg, solidInteriorAt } from "./interiors.js";
 import { ZTYPES, GEN_RUNNER_CHANCE } from "../data/zombies.js";
+import {
+  BASE_FOOTPRINTS,
+  CAMP_FOOTPRINTS,
+  CONTAINER_FOOTPRINTS,
+  STORY_FOOTPRINTS,
+  TENT_FOOTPRINT,
+  VEGETATION_FOOTPRINTS,
+} from "../data/propPhysics.js";
 import { addStoryLocations, addStoryVehicle } from "./storyLocations.js";
 
 export const ROAD = 8,
@@ -61,6 +69,7 @@ export function createCity(seed = 11, nb = 19) {
     shoppingCarts: [],
     roadSigns: [],
     electricCabinets: [],
+    gasStations: [],
     barriers: [],
     trashPiles: [],
     billboards: [],
@@ -393,9 +402,9 @@ function genBlock(city, bx0, by0, r) {
         color: pick(r, CAR_COLORS),
         wreck: r() < 0.25,
       });
-    // мусорка у восточного края (не перекрывает дверной проём по центру)
+    // мусорка у восточного края, сбоку от подъездной дорожки и с зазором от стены
     if (r() < 0.5)
-      city.containers.push({ x: x + arch.w - 1.5, y: y + arch.h + 0.8 });
+      city.containers.push({ x: x + arch.w + 0.7, y: y + arch.h + 1.4 });
     x += arch.w + 6 + Math.floor(r() * 6);
   }
   // северный ряд: двери к общему газону, дорожка от двери
@@ -420,13 +429,21 @@ function genBlock(city, bx0, by0, r) {
   if (r() < 0.25) {
     const kx = bx0 + 16 + Math.floor(r() * 30),
       ky = r() < 0.5 ? by0 + BLOCK - 6 : by0 + 2;
-    city.buildings.push({
-      id: city.buildings.length,
-      x: kx,
-      y: ky,
-      ...ARCH_KIOSK,
-      doorU: 3,
-    });
+    const overlaps = city.buildings.some(
+      (b) =>
+        kx < b.x + b.w + 1 &&
+        kx + ARCH_KIOSK.w + 1 > b.x &&
+        ky < b.y + b.h + 1 &&
+        ky + ARCH_KIOSK.h + 1 > b.y,
+    );
+    if (!overlaps)
+      city.buildings.push({
+        id: city.buildings.length,
+        x: kx,
+        y: ky,
+        ...ARCH_KIOSK,
+        doorU: 3,
+      });
   }
 }
 
@@ -547,6 +564,7 @@ function genPoiBlock(city, bx0, by0, kind, r) {
       doorU: Math.round(w / 2),
       poi: name,
     });
+    return city.buildings[city.buildings.length - 1];
   };
   if (kind === "school") {
     put(bx0 + 11, by0 + 8, 40, 20, 1, "brick", "Школа");
@@ -591,7 +609,18 @@ function genPoiBlock(city, bx0, by0, kind, r) {
       wreck: false,
     });
   } else if (kind === "gas") {
-    put(bx0 + 10, by0 + 10, 8, 6, 1, "kiosk", "АЗС");
+    const building = put(bx0 + 10, by0 + 10, 8, 6, 1, "kiosk", "АЗС");
+    city.gasStations.push({
+      buildingId: building.id,
+      x: bx0 + 14,
+      y: by0 + 20,
+      w: 12,
+      h: 5,
+      pumps: [
+        { x: bx0 + 17, y: by0 + 23 },
+        { x: bx0 + 23, y: by0 + 23 },
+      ],
+    });
     for (let y = 0; y < 10; y++)
       for (let x = 0; x < 24; x++)
         ground[(by0 + 24 + y) * SIZE + bx0 + 8 + x] = T_ASPHALT;
@@ -608,6 +637,7 @@ function genPoiBlock(city, bx0, by0, kind, r) {
         fixedItems: [
           ["wood", 4],
           ["scrap", 2],
+          ["bat", 1],
         ],
       },
       {
@@ -685,7 +715,9 @@ export function carCenter(car) {
   return { x: car.x + w / 2, y: car.y + h / 2 };
 }
 
-function addSolid(city, x, y, w, h, kind, ref = null) {
+function addSolid(city, x, y, w, h, kind, ref = null, points = null) {
+  const body = { x, y, w, h, kind, ref, points };
+  const cells = [];
   const x0 = Math.floor(x / SOLID_CELL),
     x1 = Math.floor((x + w) / SOLID_CELL);
   const y0 = Math.floor(y / SOLID_CELL),
@@ -694,8 +726,66 @@ function addSolid(city, x, y, w, h, kind, ref = null) {
     for (let cx = x0; cx <= x1; cx++) {
       const k = cx + "," + cy;
       if (!city.solidGrid.has(k)) city.solidGrid.set(k, []);
-      city.solidGrid.get(k).push({ x, y, w, h, kind, ref });
+      city.solidGrid.get(k).push(body);
+      cells.push(k);
     }
+  if (kind === "car" && ref) ref._solidCells = cells;
+  return cells;
+}
+
+export function syncCarSolid(city, car) {
+  for (const key of car._solidCells || []) {
+    const cell = city.solidGrid.get(key);
+    if (!cell) continue;
+    const rest = cell.filter((solid) => solid.ref !== car);
+    if (rest.length) city.solidGrid.set(key, rest);
+    else city.solidGrid.delete(key);
+  }
+  const { w, h } = carDims(car);
+  addSolid(city, car.x, car.y, w, h, "car", car);
+}
+
+function addFootprint(city, object, footprint, kind) {
+  if (!footprint) return;
+  if (Array.isArray(footprint[0])) {
+    const points = footprint.map(([x, y]) => [object.x + x, object.y + y]);
+    const xs = points.map((p) => p[0]),
+      ys = points.map((p) => p[1]);
+    addSolid(
+      city,
+      Math.min(...xs),
+      Math.min(...ys),
+      Math.max(...xs) - Math.min(...xs),
+      Math.max(...ys) - Math.min(...ys),
+      kind,
+      object,
+      points,
+    );
+  } else {
+    const [dx, dy, w, h] = footprint;
+    addSolid(city, object.x + dx, object.y + dy, w, h, kind, object);
+  }
+}
+
+function pointInPolygon(x, y, points) {
+  let inside = false;
+  for (let i = 0, j = points.length - 1; i < points.length; j = i++) {
+    const [xi, yi] = points[i],
+      [xj, yj] = points[j];
+    if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi)
+      inside = !inside;
+  }
+  return inside;
+}
+
+function polygonHit(x, y, r, points) {
+  if (pointInPolygon(x, y, points)) return true;
+  for (let i = 0; i < points.length; i++) {
+    const a = points[i],
+      b = points[(i + 1) % points.length];
+    if (distToSeg(x, y, a[0], a[1], b[0], b[1]) < r) return true;
+  }
+  return false;
 }
 export function buildSolidIndex(city) {
   city.solidGrid = new Map();
@@ -707,7 +797,8 @@ export function buildSolidIndex(city) {
   for (const t of city.trees)
     addSolid(city, t.x - 0.4, t.y - 0.4, 0.8, 0.8, "tree", t);
   for (const l of city.lamps)
-    if (!l.dead) addSolid(city, l.x - 0.15, l.y - 0.15, 0.3, 0.3, "lamp", l);
+    if (!l.dead)
+      addSolid(city, l.x - 0.275, l.y - 0.275, 0.55, 0.55, "lamp", l);
   for (const f of city.fences)
     if (!f.dead)
       addSolid(
@@ -719,9 +810,32 @@ export function buildSolidIndex(city) {
         "fence",
         f,
       );
+  for (const p of city.bushes)
+    if (!p.dead) addFootprint(city, p, VEGETATION_FOOTPRINTS.bush, "bush");
+  for (const p of city.stumps)
+    if (!p.dead) addFootprint(city, p, VEGETATION_FOOTPRINTS.stump, "stump");
+  for (const p of city.branches)
+    if (!p.dead) addFootprint(city, p, VEGETATION_FOOTPRINTS.branch, "branch");
   // мелкие сбиваемые машиной объекты
+  for (const station of city.gasStations || []) {
+    for (const pump of station.pumps)
+      addSolid(city, pump.x - 0.35, pump.y - 0.3, 0.7, 0.6, "fuelPump", pump);
+    for (const [x, y] of [
+      [station.x, station.y],
+      [station.x + station.w, station.y],
+      [station.x, station.y + station.h],
+      [station.x + station.w, station.y + station.h],
+    ])
+      addSolid(city, x - 0.15, y - 0.15, 0.3, 0.3, "canopyPillar", station);
+  }
   for (const p of city.containers)
-    if (!p.dead) addSolid(city, p.x - 0.6, p.y - 0.4, 1.2, 0.8, "prop", p);
+    if (!p.dead)
+      addFootprint(
+        city,
+        p,
+        CONTAINER_FOOTPRINTS[p.kind] || CONTAINER_FOOTPRINTS.dumpster,
+        "prop",
+      );
   for (const p of city.barrels)
     if (!p.dead) addSolid(city, p.x - 0.3, p.y - 0.3, 0.6, 0.6, "prop", p);
   for (const p of city.benches)
@@ -765,14 +879,110 @@ export function buildSolidIndex(city) {
       addSolid(city, pile.x - 0.35, pile.y - 0.25, 0.7, 0.5, "prop", pile);
   for (const board of city.billboards || [])
     addSolid(city, board.x - 1.2, board.y - 0.35, 2.4, 0.7, "billboard", board);
+  for (const camp of city.camps || []) {
+    for (const [ox, oy] of [
+      [-3.2, -2.2],
+      [2.6, -3],
+    ])
+      addFootprint(
+        city,
+        { x: camp.x + ox, y: camp.y + oy, campId: camp.id },
+        TENT_FOOTPRINT,
+        "tent",
+      );
+    for (const [ox, oy] of [
+      [-2.2, 2],
+      [3, 1.6],
+    ])
+      addFootprint(
+        city,
+        { x: camp.x + ox, y: camp.y + oy, campId: camp.id },
+        CAMP_FOOTPRINTS.crate,
+        "campCrate",
+      );
+    addFootprint(city, camp, CAMP_FOOTPRINTS.fire, "campFire");
+  }
+  for (const object of city.storyObjects || []) {
+    if (object.action === "toggleGenerator") continue;
+    addFootprint(
+      city,
+      object,
+      STORY_FOOTPRINTS[object.kind],
+      `story:${object.kind}`,
+    );
+  }
+  const base = city.base;
+  if (base?.founded) {
+    if (base.buildingId !== undefined && base.buildingId !== null) {
+      const building = city.buildings.find((b) => b.id === base.buildingId);
+      const gardens = base.structures.filter((id) => id === "garden").length;
+      if (building)
+        for (let i = 0; i < gardens; i++)
+          addFootprint(
+            city,
+            {
+              x: building.x + building.doorU + 1.8 + i * 1.4,
+              y: building.y + building.h + 1.3,
+            },
+            BASE_FOOTPRINTS.garden,
+            "garden",
+          );
+    } else {
+      addFootprint(city, base, BASE_FOOTPRINTS.flag, "flag");
+      const barricades = base.structures.filter(
+        (id) => id === "barricade",
+      ).length;
+      for (let i = 0; i < barricades * 3; i++) {
+        const angle = (i / (barricades * 3)) * Math.PI * 2;
+        addFootprint(
+          city,
+          { x: base.x + Math.cos(angle) * 5, y: base.y + Math.sin(angle) * 5 },
+          STORY_FOOTPRINTS.barricade,
+          "baseBarricade",
+        );
+      }
+      const housing = base.structures.filter((id) => id === "housing").length;
+      for (let i = 0; i < housing; i++)
+        addFootprint(
+          city,
+          { x: base.x - 3 + i * 3, y: base.y - 3 },
+          TENT_FOOTPRINT,
+          "tent",
+        );
+      const gardens = base.structures.filter((id) => id === "garden").length;
+      for (let i = 0; i < gardens; i++)
+        addFootprint(
+          city,
+          { x: base.x + 3, y: base.y - 2 + i * 2 },
+          BASE_FOOTPRINTS.garden,
+          "garden",
+        );
+      if (base.structures.includes("storage"))
+        addFootprint(
+          city,
+          { x: base.x + 2, y: base.y + 2 },
+          STORY_FOOTPRINTS.cache,
+          "baseStorage",
+        );
+    }
+  }
   const gate = city.siegeGate;
   if (gate?.active && gate.hp > 0)
     addSolid(city, gate.x, gate.y, gate.w, gate.h, "gate", gate);
 }
 
 // первое твёрдое тело в точке (для сноса машиной нужен kind/ref)
-export function solidHitAt(city, x, y, r, excludeRef = null, level = 0) {
-  if (solidInteriorAt(city, x, y, r, level)) return { kind: "wall" };
+export function solidHitAt(
+  city,
+  x,
+  y,
+  r,
+  excludeRef = null,
+  level = 0,
+  throughBroken = false,
+) {
+  if (solidInteriorAt(city, x, y, r, level, throughBroken))
+    return { kind: "wall" };
   const x0 = Math.floor((x - r) / SOLID_CELL),
     x1 = Math.floor((x + r) / SOLID_CELL);
   const y0 = Math.floor((y - r) / SOLID_CELL),
@@ -783,7 +993,10 @@ export function solidHitAt(city, x, y, r, excludeRef = null, level = 0) {
       if (!cell) continue;
       for (const s of cell) {
         if (excludeRef && s.ref === excludeRef) continue;
-        if (s.kind === "tree") {
+        if (s.ref?.visible === false) continue;
+        if (s.points) {
+          if (polygonHit(x, y, r, s.points)) return s;
+        } else if (s.kind === "tree") {
           if (Math.hypot(x - (s.x + 0.4), y - (s.y + 0.4)) < 0.5 + r) return s;
         } else if (
           x > s.x - r &&
@@ -797,8 +1010,16 @@ export function solidHitAt(city, x, y, r, excludeRef = null, level = 0) {
   return null;
 }
 
-export function solidRectAt(city, x, y, r, excludeRef = null, level = 0) {
-  return !!solidHitAt(city, x, y, r, excludeRef, level);
+export function solidRectAt(
+  city,
+  x,
+  y,
+  r,
+  excludeRef = null,
+  level = 0,
+  throughBroken = false,
+) {
+  return !!solidHitAt(city, x, y, r, excludeRef, level, throughBroken);
 }
 
 export function tileAt(city, x, y) {

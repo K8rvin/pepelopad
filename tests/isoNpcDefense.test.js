@@ -192,6 +192,8 @@ describe("оборонительный AI", () => {
     expect(z.hp).toBe(ZTYPES.walker.hp - NPC_WEAPONS.knife.dmg * 2);
     expect(ninaSurvivor.hp).toBe(80);
     expect(ninaSurvivor.state).toBe("following");
+    expect(ninaSurvivor.swingRange).toBe(NPC_WEAPONS.knife.range);
+    expect(ninaSurvivor.swingRange).not.toBe(WEAPONS.knife.range);
   });
 });
 

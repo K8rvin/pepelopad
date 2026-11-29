@@ -154,9 +154,28 @@ describe("одноэтажные пригородные дома", () => {
           y: door.y + (room.role === "kitchen" ? -0.55 : 0),
         });
       }
+      for (const container of it.containers) {
+        if (container.kind !== "sink" && container.kind !== "fridge") continue;
+        targets.push({
+          id: container.kind,
+          x: container.x,
+          y: container.y + (container.kind === "sink" ? 0.75 : 1),
+          range: 1.2,
+        });
+      }
       for (const target of targets) {
-        const k = key(Math.round(target.x / step), Math.round(target.y / step));
-        expect(visited.has(k), `дом ${b.id}, ${target.id}`).toBe(true);
+        const reachable = target.range
+          ? [...visited].some((k) => {
+              const [ix, iy] = k.split(",").map(Number);
+              return (
+                Math.hypot(ix * step - target.x, iy * step - target.y) <=
+                target.range
+              );
+            })
+          : visited.has(
+              key(Math.round(target.x / step), Math.round(target.y / step)),
+            );
+        expect(reachable, `дом ${b.id}, ${target.id}`).toBe(true);
       }
     }
   });

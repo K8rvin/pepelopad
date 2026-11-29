@@ -15,6 +15,7 @@ import {
   updateComic,
 } from "../src/iso/ui/comic.js";
 import { w2s } from "../src/iso/core/geo.js";
+import { arrowSpritePose } from "../src/iso/render/arrows.js";
 
 describe("бейдж лута: есть остаток", () => {
   const city = { containers: [{ x: 1, y: 1 }], barrels: [] };
@@ -51,6 +52,37 @@ describe("прицел на высоте полёта", () => {
     const got = screenToWorld(mx, my, camS, W, H, zoom);
     expect(got.x).toBeCloseTo(60, 5);
     expect(got.y).toBeCloseTo(55, 5);
+  });
+});
+
+describe("сгенерированный спрайт стрелы", () => {
+  it("наконечник смотрит по экранному курсу, а центр смещён назад", () => {
+    for (const [dx, dy] of [
+      [1, 0],
+      [0, 1],
+      [-1, 0],
+      [0, -1],
+      [1, -1],
+    ]) {
+      const pose = arrowSpritePose(dx, dy, 1);
+      expect(pose.angle - Math.PI / 4).toBeCloseTo(
+        Math.atan2(pose.uy, pose.ux),
+        8,
+      );
+      expect(pose.x * pose.ux + pose.y * pose.uy).toBeLessThan(0);
+      expect(
+        Math.hypot(pose.x + pose.ux * 16.16, pose.y + pose.uy * 16.16),
+      ).toBeCloseTo(0, 8);
+    }
+  });
+
+  it("противоположный курс разворачивает спрайт на 180 градусов", () => {
+    const forward = arrowSpritePose(1, 0, 2);
+    const backward = arrowSpritePose(-1, 0, 2);
+    expect(forward.ux).toBeCloseTo(-backward.ux, 8);
+    expect(forward.uy).toBeCloseTo(-backward.uy, 8);
+    expect(Math.abs(forward.angle - backward.angle)).toBeCloseTo(Math.PI, 8);
+    expect(forward.size).toBeCloseTo(32 * 2 * (256 / 300), 8);
   });
 });
 

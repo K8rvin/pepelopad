@@ -2,6 +2,10 @@
 // ближние — удар по клику ЛКМ дугой перед игроком. Кулаки — без предмета.
 // Молотов — бросок по дуге и временная огненная зона в точке разрыва.
 // dmg — базовый урон, range — м, cd — с, noise — радиус шума м, knock — отброс м.
+export const MELEE_ARC = 0.9;
+export const MELEE_TARGET_RADIUS = 0.35;
+export const MELEE_SWING_TIME = 0.22;
+
 export const WEAPONS = {
   bow: { id: "bow", name: "Лук", kind: "ranged", icon: "🏹" },
   molotov: {

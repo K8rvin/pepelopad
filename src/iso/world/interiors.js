@@ -204,9 +204,16 @@ function corridorInterior(b) {
   return it;
 }
 
-// коллизия круга со стенами зданий поблизости: фасадные стены (с проёмом двери,
-// работают с обеих сторон) + внутренние перегородки (только когда внутри).
-export function solidInteriorAt(city, x, y, r, level = 0) {
+// Коллизия круга со стенами зданий: фасад с дверным проёмом + перегородки.
+// Разбитые окна пропускают только при throughBroken (стрелы/LOS, не движение).
+export function solidInteriorAt(
+  city,
+  x,
+  y,
+  r,
+  level = 0,
+  throughBroken = false,
+) {
   const cx = Math.floor(x / 16),
     cy = Math.floor(y / 16);
   for (let dy = -1; dy <= 1; dy++)
@@ -229,7 +236,8 @@ export function solidInteriorAt(city, x, y, r, level = 0) {
         const du = level > 0 ? -99 : it.doorU;
         const W = b.w,
           H = b.h;
-        const broken = level === 0 ? city.brokenWindows?.get(b.id) : null;
+        const broken =
+          level === 0 && throughBroken ? city.brokenWindows?.get(b.id) : null;
         const southGaps = [[du, 0.7]];
         const eastGaps = [];
         if (broken)
@@ -273,6 +281,30 @@ export function solidInteriorAt(city, x, y, r, level = 0) {
   return false;
 }
 
+export function windowCrossingTarget(city, window, inside) {
+  const b = city.buildings.find((item) => item.id === window.bid);
+  if (!b) return null;
+  const sign = inside ? 1 : -1;
+  const face = window.face || window.key.split(":")[0];
+  for (const depth of [1.1, 1.6, 2.1])
+    for (const offset of [0, 0.5, -0.5, 1, -1, 1.5, -1.5]) {
+      const point =
+        face === "E"
+          ? { x: b.x + b.w + sign * depth, y: window.y + offset }
+          : { x: window.x + offset, y: b.y + b.h + sign * depth };
+      if (
+        !inside &&
+        (point.x < b.x + 0.5 ||
+          point.x > b.x + b.w - 0.5 ||
+          point.y < b.y + 0.5 ||
+          point.y > b.y + b.h - 0.5)
+      )
+        continue;
+      if (!solidInteriorAt(city, point.x, point.y, 0.35)) return point;
+    }
+  return null;
+}
+
 // позиции окон первого этажа на южной и восточной гранях (та же сетка, что в спрайте)
 export function groundWindows(b) {
   const wins = [];
@@ -309,7 +341,7 @@ export function wallWithGaps(x1, y1, x2, y2, gaps) {
   return segs;
 }
 
-function distToSeg(px, py, x1, y1, x2, y2) {
+export function distToSeg(px, py, x1, y1, x2, y2) {
   const dx = x2 - x1,
     dy = y2 - y1;
   const len2 = dx * dx + dy * dy;

@@ -258,7 +258,7 @@ export function suburbInterior(b) {
       (kitchen.x1 + kitchen.x2 - table.w) / 2,
     ),
   );
-  const tableY = kitchen.y1 + 1.35; // центр кухни, не у южного окна
+  const tableY = kitchen.y1 + 1.9; // зазор к гарнитуру больше диаметра игрока
   const tableItem = {
     kind: "table",
     x: tableX,

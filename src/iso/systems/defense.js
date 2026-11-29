@@ -1,4 +1,8 @@
-import { npcWeaponDef } from "../data/weapons.js";
+import {
+  MELEE_TARGET_RADIUS,
+  MELEE_SWING_TIME,
+  npcWeaponDef,
+} from "../data/weapons.js";
 import { buildingAtPoint } from "../world/interiors.js";
 import { alertNear, faceDir, moveActor } from "./actors.js";
 import { hitZombieMelee } from "./combat.js";
@@ -91,10 +95,11 @@ function updateActor(actor, city, combat, dt, eligible) {
     actor.moving = moved > 0.0001;
     actor.walkPh = (actor.walkPh || 0) + Math.min(moved, 0.1) * Math.PI;
   }
-  if (d > weapon.range + 0.35 || actor.meleeCd > 0) return;
+  if (d > weapon.range + MELEE_TARGET_RADIUS || actor.meleeCd > 0) return;
   actor.meleeCd = weapon.cd;
-  actor.swingT = 0.22;
+  actor.swingT = MELEE_SWING_TIME;
   actor.swingWeapon = weapon.id;
+  actor.swingRange = weapon.range;
   actor.swingAng = Math.atan2(dy, dx);
   hitZombieMelee(combat, actor, target, weapon, "npc");
   alertNear(city, actor.x, actor.y, weapon.noise);

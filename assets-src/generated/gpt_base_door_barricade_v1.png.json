@@ -1,25 +1,24 @@
 {
   "id": "base_door_barricade",
   "source": "GPT",
-  "prompt": "Single isometric furniture sprite, face-forward 3/4 view, transparent RGBA, alpha=0 background and gaps, no white fringe/pockets, no floor/shadow/text.",
-  "originalImport": "tmp/Забитая ветхая дверь с ржавой фурнитурой.png",
-  "createdAt": "2026-11-25T18:56:04.826Z",
-  "sha256": "143f0aa70dbb89b4ea6e36892872b12aef06d0df2bd6193f51ebcae278077ffe",
+  "prompt": "Strict front orthographic view of a weathered wooden door leaf boarded up with three rough old planks nailed across it. Perfectly rectangular door, vertical side edges, horizontal top and bottom, absolutely no perspective or 3/4 angle. Faded grey-green paint, rusty handle, cracked grey-brown boards. Painterly muted post-apocalyptic style. Full door visible, transparent background. No frame, wall, floor, step, shadow or text.",
+  "originalImport": "tmp/Фронтальная забитая дверь.png",
+  "createdAt": "2026-11-28T08:10:55.051Z",
+  "sha256": "0c2c7efa27535ed6bf0c79ccad243e0e680da758af4a432a632a963c595821f1",
   "originalSize": [
     1024,
     1536
   ],
   "runtime": "public/assets/gen/base_door_barricade.png",
   "runtimeSize": [
-    221,
-    512
+    256,
+    513
   ],
   "processing": {
-    "pipeline": "scripts/process_furn_frame.mjs",
     "alphaBelow4Removed": true,
+    "alpha250PlusPromotedTo255": true,
     "cropThreshold": 16,
-    "padding": 16,
-    "thumbnailMax": 512
-  },
-  "notes": "Лицевая мебель; якорь южного угла footprint задаёт рендер."
+    "padding": 8,
+    "groupBox": null
+  }
 }

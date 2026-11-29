@@ -46,11 +46,35 @@ const PROPS = {
     prompt:
       "Isometric portable diesel generator: faded orange-red fuel tank, blackened steel frame, recoil starter, control panel with sockets and knife switch, coiled cable at base, transparent RGBA.",
   },
-  door_entry: {
-    file: "Изометрическая дверь с облупившейся краской.webp",
-    width: 176,
+  street_lamp: {
+    file: "Постапокалиптический уличный фонарь.png",
+    width: 256,
     prompt:
-      "Isometric dimetric 2:1 wooden door LEAF ONLY — no frame, no jamb, no wall, no step. Weathered vertical-plank door with two recessed panels, faded grey-brown paint, rusted iron handle on the right. Same 32×16 px/m camera as the game props. Painterly worn post-apocalyptic style, muted palette, soft overcast light from upper-left. Single object centered, fully transparent RGBA background, no ground, no cast shadow, no text. Canvas ~512×512, door fills ~80%.",
+      "Single weathered urban street lamp with a sturdy square ground base, dark grey metal pole, short curved arm and a rectangular lamp head facing down-right. Isometric 2:1 game asset, painterly muted post-apocalyptic style. Full object visible, clear proportions, transparent background. No ground, cast shadow, glow, wires or text.",
+  },
+  story_radio: {
+    file: "Винтажная полевая радиостанция со антенной.png",
+    width: 256,
+    prompt:
+      "Single old field radio transceiver, worn olive-grey metal body, short antenna, analog dial, several knobs and a small speaker grille. Isometric 2:1 game asset, painterly muted post-apocalyptic style. Full object visible, transparent background. No table, headphones, map, ground, shadow or text.",
+  },
+  training_dummy: {
+    file: "Тренировочное чучело на деревянной опоре.png",
+    width: 256,
+    prompt:
+      "Full-body training scarecrow on a sturdy wooden stand, burlap head, old jacket and trousers stuffed with straw, wooden crossbar arms, faded red target patch on the torso. Isometric 2:1 game asset, painterly muted post-apocalyptic style. Entire figure and base visible, transparent background. No weapon, ground, shadow or text.",
+  },
+  door_entry: {
+    file: "Фронтальная облупившаяся дверь.png",
+    width: 192,
+    prompt:
+      "Strict front orthographic view of a weathered wooden door leaf. Perfectly rectangular shape, vertical side edges, horizontal top and bottom, absolutely no perspective or 3/4 angle. Two recessed panels, faded grey-brown paint, rusty handle on the right. Painterly muted post-apocalyptic style. Full door visible, transparent background. No frame, wall, floor, step, shadow or text.",
+  },
+  base_door_barricade: {
+    file: "Фронтальная забитая дверь.png",
+    width: 256,
+    prompt:
+      "Strict front orthographic view of a weathered wooden door leaf boarded up with three rough old planks nailed across it. Perfectly rectangular door, vertical side edges, horizontal top and bottom, absolutely no perspective or 3/4 angle. Faded grey-green paint, rusty handle, cracked grey-brown boards. Painterly muted post-apocalyptic style. Full door visible, transparent background. No frame, wall, floor, step, shadow or text.",
   },
   fire_0: {
     file: "Изометрический костёр в каменном кольце.webp",
@@ -76,7 +100,9 @@ const PROPS = {
 };
 
 const only = process.argv.slice(2);
-const ids = Object.keys(PROPS).filter((id) => !only.length || only.includes(id));
+const ids = Object.keys(PROPS).filter(
+  (id) => !only.length || only.includes(id),
+);
 const PAD = 8;
 
 const browser = await chromium.launch();
@@ -144,7 +170,12 @@ for (const id of ids) {
   const g = PROPS[id].group;
   if (!g) continue;
   const m = measured[id];
-  const b = (groupBox[g] ||= { minX: m.minX, minY: m.minY, maxX: m.maxX, maxY: m.maxY });
+  const b = (groupBox[g] ||= {
+    minX: m.minX,
+    minY: m.minY,
+    maxX: m.maxX,
+    maxY: m.maxY,
+  });
   b.minX = Math.min(b.minX, m.minX);
   b.minY = Math.min(b.minY, m.minY);
   b.maxX = Math.max(b.maxX, m.maxX);
@@ -198,7 +229,10 @@ for (const id of ids) {
     prompt: def.prompt,
     originalImport: `tmp/${def.file}`,
     createdAt: new Date().toISOString(),
-    sha256: crypto.createHash("sha256").update(fs.readFileSync(source)).digest("hex"),
+    sha256: crypto
+      .createHash("sha256")
+      .update(fs.readFileSync(source))
+      .digest("hex"),
     originalSize: [m.w, m.h],
     runtime: `public/assets/gen/${id}.png`,
     runtimeSize: [result.width, result.height],

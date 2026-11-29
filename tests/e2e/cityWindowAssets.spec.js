@@ -1,6 +1,6 @@
 import { test, expect } from "@playwright/test";
 
-test("новое окно: B создаёт проход, WASD входит, сейв v5 сохраняет состояние", async ({
+test("окно: B разбивает, E входит и выходит, сейв сохраняет состояние", async ({
   page,
 }) => {
   const errors = [];
@@ -21,7 +21,13 @@ test("новое окно: B создаёт проход, WASD входит, с�
         // зомби не толкают игрока в проём: вход проверяется, а не случайность
         for (const z of c.city.zombies)
           if (Math.hypot(z.x - w.x, z.y - w.y) < 8) z.dead = true;
-        return { bid: b.id, key: `${w.face}:${w.u}`, wallY: w.y };
+        return {
+          bid: b.id,
+          key: `${w.face}:${w.u}`,
+          wallY: w.y,
+          x: w.x,
+          y: w.y,
+        };
       }
     }
     return null;
@@ -36,22 +42,41 @@ test("новое окно: B создаёт проход, WASD входит, с�
     ),
   ).toBe(true);
 
-  // обе клавиши одним DOM-событием: раздельные down дают кадры «только W»,
-  // сносящие x из узкого проёма окна (проходимость ±0,1 м)
-  await page.evaluate(() => {
-    for (const code of ["KeyW", "KeyD"])
-      window.dispatchEvent(new KeyboardEvent("keydown", { code }));
-  });
-  // ждём фактического входа, а не фиксированное время (dt-clamp под нагрузкой)
+  await page.keyboard.down("KeyW");
+  await page.waitForTimeout(300);
+  await page.keyboard.up("KeyW");
+  expect(await page.evaluate(() => window.__city.player.y)).toBeGreaterThan(
+    selected.wallY,
+  );
+  await page.keyboard.press("KeyE");
   await page.waitForFunction(
     (wallY) => window.__city.player.y < wallY - 0.3,
     selected.wallY,
     { timeout: 5000 },
   );
-  await page.evaluate(() => {
-    for (const code of ["KeyW", "KeyD"])
-      window.dispatchEvent(new KeyboardEvent("keyup", { code }));
-  });
+  const insideStart = await page.evaluate(() => ({
+    x: window.__city.player.x,
+    y: window.__city.player.y,
+  }));
+  await page.keyboard.down("KeyD");
+  await page.waitForTimeout(150);
+  await page.keyboard.up("KeyD");
+  const insideEnd = await page.evaluate(() => ({
+    x: window.__city.player.x,
+    y: window.__city.player.y,
+  }));
+  expect(
+    Math.hypot(insideEnd.x - insideStart.x, insideEnd.y - insideStart.y),
+  ).toBeGreaterThan(0.05);
+  await page.keyboard.down("KeyA");
+  await page.waitForTimeout(150);
+  await page.keyboard.up("KeyA");
+  await page.keyboard.press("KeyE");
+  await page.waitForFunction(
+    (wallY) => window.__city.player.y > wallY + 0.3,
+    selected.wallY,
+    { timeout: 5000 },
+  );
 
   await page.evaluate(() => window.__city.save());
   await page.goto("/");

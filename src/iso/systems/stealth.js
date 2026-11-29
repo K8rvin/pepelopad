@@ -31,7 +31,9 @@ export function hasLineOfSight(city, from, to) {
   const steps = Math.ceil(d / 0.25);
   for (let i = 1; i < steps; i++) {
     const t = i / steps;
-    if (solidInteriorAt(city, from.x + dx * t, from.y + dy * t, 0.03, level))
+    if (
+      solidInteriorAt(city, from.x + dx * t, from.y + dy * t, 0.03, level, true)
+    )
       return false;
   }
   return true;

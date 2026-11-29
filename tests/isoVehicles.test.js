@@ -24,6 +24,9 @@ function emptyCity(seed = 1) {
   city.cars.length = 0;
   city.zombies.length = 0;
   city.trees.length = 0;
+  city.bushes.length = 0;
+  city.stumps.length = 0;
+  city.branches.length = 0;
   city.lamps.length = 0;
   city.fences.length = 0;
   city.containers.length = 0;
@@ -201,6 +204,34 @@ describe("iso-машины: вождение", () => {
       updateVehicle(city, car, { KeyS: true }, player, combat, 1 / 60);
     expect(car.v).toBeLessThan(0);
     expect(car.x).toBeLessThan(x0); // уехала назад (курс 0 — на запад)
+  });
+
+  it("физический контур следует за машиной без остановки и дубликатов", () => {
+    const city = emptyCity();
+    city.cars.push({ x: 40, y: 40, axis: "x", wreck: false });
+    initVehicles(city);
+    buildSolidIndex(city);
+    const car = city.cars[0];
+    car.fuel = 40;
+    const oldX = car.x;
+    const oldY = car.y;
+    for (let i = 0; i < 45; i++)
+      updateVehicle(
+        city,
+        car,
+        { KeyW: true },
+        { x: 0, y: 0 },
+        combatStub(),
+        1 / 60,
+      );
+    expect(car.x).toBeGreaterThan(oldX + 0.5);
+    expect(solidRectAt(city, oldX + 1, oldY + 0.5, 0.1)).toBe(false);
+    expect(solidRectAt(city, car.x + 1, car.y + 0.5, 0.1)).toBe(true);
+    const bodies = [
+      ...new Set([...city.solidGrid.values()].flatMap((cell) => cell)),
+    ].filter((solid) => solid.ref === car);
+    expect(bodies).toHaveLength(1);
+    expect(bodies[0]).toMatchObject({ x: car.x, y: car.y, ...carDims(car) });
   });
 
   it("задел носом — задним ходом отъезжает, не залипает", () => {

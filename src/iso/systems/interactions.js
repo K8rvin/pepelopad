@@ -2,6 +2,7 @@ import { createStoryObjects } from "../world/storyLocations.js";
 import { addItem, countItem, removeItem } from "./inventory.js";
 import { applyStoryEffects, conditionMatches } from "./story.js";
 import { openTrunk } from "./vehicles.js";
+import { DOCUMENTS } from "../data/documents.js";
 
 function copyInventory(inv) {
   return { ...inv, slots: inv.slots.map((s) => (s ? { ...s } : null)) };
@@ -25,8 +26,38 @@ export function createInteractions(city, saved = null) {
 }
 
 export function objectAvailable(object, ctx) {
+  if (object.uses > 0 && object.repeat && DOCUMENTS[object.id]) return true;
   if (object.done && !object.repeat) return false;
   return conditionMatches(object.when, ctx);
+}
+
+export function chooseInteraction(
+  candidates,
+  x,
+  y,
+  look = null,
+  previousKey = null,
+) {
+  let best = null;
+  let bestScore = Infinity;
+  for (const candidate of candidates) {
+    const dx = candidate.x - x,
+      dy = candidate.y - y;
+    const distance = Math.hypot(dx, dy);
+    let score = distance;
+    if (look && distance > 1e-6) {
+      const dot = (dx * look.x + dy * look.y) / distance;
+      score = (dot < 0.5 ? 1000 : 0) + (1 - dot) * 2 + distance * 0.15;
+    }
+    if (Number.isFinite(candidate.screenDistance))
+      score += candidate.screenDistance / 100;
+    if (candidate.key === previousKey) score -= 0.12;
+    if (score < bestScore) {
+      best = candidate;
+      bestScore = score;
+    }
+  }
+  return best;
 }
 
 // look — единичный вектор взгляда: объект в конусе взгляда (±60°) важнее
@@ -39,29 +70,19 @@ export function nearestInteraction(
   radius = 2.1,
   look = null,
 ) {
-  let best = null;
-  let bestDistance = radius;
-  let bestInLook = false;
-  for (const object of interactions.objects) {
-    if (object.action === "none" || !objectAvailable(object, ctx)) continue;
-    const dx = object.x - x,
-      dy = object.y - y;
-    const distance = Math.hypot(dx, dy);
-    if (distance >= radius) continue;
-    const inLook =
-      look && distance > 1e-6
-        ? (dx * look.x + dy * look.y) / distance >= 0.5
-        : false;
-    if (inLook && !bestInLook) {
-      best = object;
-      bestDistance = distance;
-      bestInLook = true;
-    } else if (inLook === bestInLook && distance < bestDistance) {
-      best = object;
-      bestDistance = distance;
-    }
-  }
-  return best;
+  const candidates = interactions.objects.flatMap((object) => {
+    if (object.action === "none" || !objectAvailable(object, ctx)) return [];
+    if (Math.hypot(object.x - x, object.y - y) >= radius) return [];
+    return [
+      {
+        key: `object:${object.id}`,
+        value: object,
+        x: object.x,
+        y: object.y,
+      },
+    ];
+  });
+  return chooseInteraction(candidates, x, y, look)?.value || null;
 }
 
 export function performInteraction(interactions, object, ctx) {
@@ -165,6 +186,8 @@ export function performInteraction(interactions, object, ctx) {
     : "interact";
   if (!["homeStorage", "sleep", "toggleGenerator"].includes(object.action))
     output.events.push({ type: eventType, data: { target: object.id } });
+  if (DOCUMENTS[object.id])
+    output.commands.push({ type: "readDocument", id: object.id });
   output.ok = true;
   return output;
 }

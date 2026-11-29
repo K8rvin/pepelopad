@@ -1,0 +1,24 @@
+{
+  "id": "training_dummy",
+  "source": "GPT",
+  "prompt": "Full-body training scarecrow on a sturdy wooden stand, burlap head, old jacket and trousers stuffed with straw, wooden crossbar arms, faded red target patch on the torso. Isometric 2:1 game asset, painterly muted post-apocalyptic style. Entire figure and base visible, transparent background. No weapon, ground, shadow or text.",
+  "originalImport": "tmp/Тренировочное чучело на деревянной опоре.png",
+  "createdAt": "2026-11-28T19:10:07.477Z",
+  "sha256": "f3f4b3dedb22d97c2f7b25c494c9e409997cc7f9d0e479d36fc566d5cc87f752",
+  "originalSize": [
+    1774,
+    887
+  ],
+  "runtime": "public/assets/gen/training_dummy.png",
+  "runtimeSize": [
+    256,
+    332
+  ],
+  "processing": {
+    "alphaBelow4Removed": true,
+    "alpha250PlusPromotedTo255": true,
+    "cropThreshold": 16,
+    "padding": 8,
+    "groupBox": null
+  }
+}

@@ -4,8 +4,15 @@ import {
   initCombat,
   meleeAttack,
 } from "../src/iso/systems/combat.js";
-import { weaponDef, WEAPONS, FISTS } from "../src/iso/data/weapons.js";
+import {
+  weaponDef,
+  WEAPONS,
+  FISTS,
+  MELEE_ARC,
+  MELEE_TARGET_RADIUS,
+} from "../src/iso/data/weapons.js";
 import { createSkills, gainXp, modifiers } from "../src/iso/systems/skills.js";
+import { meleeSwingGeometry } from "../src/iso/render/melee.js";
 
 function city(zombies) {
   return { zombies };
@@ -64,6 +71,24 @@ describe("ближний удар", () => {
       scale: 0.92,
     });
   });
+  it("нож сохраняет дальность и поражает центр цели только с учётом её радиуса", () => {
+    const C = createCombat();
+    const edge = WEAPONS.knife.range + MELEE_TARGET_RADIUS;
+    const inside = z(edge, 0);
+    const outside = z(edge + 0.01, 0);
+    const c = city([inside, outside]);
+    const hits = meleeAttack(
+      C,
+      { x: 0, y: 0, level: 0 },
+      { x: 2, y: 0 },
+      c,
+      WEAPONS.knife,
+    );
+    expect(hits).toBe(1);
+    expect(inside.hp).toBe(70 - WEAPONS.knife.dmg);
+    expect(outside.hp).toBe(70);
+    expect(C.swingRange).toBe(WEAPONS.knife.range);
+  });
   it("не бьёт позади (дуга)", () => {
     const C = createCombat();
     const c = city([z(-1.5, 0)]);
@@ -89,5 +114,58 @@ describe("ближний удар", () => {
     gainXp(S, "melee", 1000);
     const m1 = modifiers(S);
     expect(m1.meleeDmgK).toBeGreaterThan(m0.meleeDmgK);
+  });
+});
+
+describe("геометрия анимации ближнего удара", () => {
+  it("кончик биты держит мировой радиус и проходит реальный сектор в любом направлении", () => {
+    const actor = { x: 3, y: -2 };
+    for (const aim of [0, Math.PI / 4, Math.PI / 2, Math.PI, -Math.PI / 2]) {
+      const swing = {
+        swingWeapon: "bat",
+        swingRange: WEAPONS.bat.range,
+        swingAng: aim,
+      };
+      for (const phase of [0, 0.5, 1]) {
+        const { hand, tip } = meleeSwingGeometry(actor, swing, phase);
+        expect(Math.hypot(tip.x - actor.x, tip.y - actor.y)).toBeCloseTo(
+          WEAPONS.bat.range,
+          10,
+        );
+        expect(Math.hypot(hand.x - actor.x, hand.y - actor.y)).toBeCloseTo(
+          WEAPONS.bat.range - 0.85,
+          10,
+        );
+        const angle = Math.atan2(tip.y - actor.y, tip.x - actor.x);
+        let delta = angle - aim;
+        while (delta > Math.PI) delta -= 2 * Math.PI;
+        while (delta < -Math.PI) delta += 2 * Math.PI;
+        expect(delta).toBeCloseTo(
+          -MELEE_ARC + 2 * MELEE_ARC * phase * phase,
+          10,
+        );
+      }
+    }
+  });
+  it("нож делает прямой выпад с максимальной дальностью в середине", () => {
+    const actor = { x: 3, y: -2 };
+    for (const aim of [0, Math.PI / 4, Math.PI / 2, Math.PI, -Math.PI / 2]) {
+      const swing = {
+        swingWeapon: "knife",
+        swingRange: WEAPONS.knife.range,
+        swingAng: aim,
+      };
+      for (const phase of [0, 0.5, 1]) {
+        const { tip } = meleeSwingGeometry(actor, swing, phase);
+        expect(Math.atan2(tip.y - actor.y, tip.x - actor.x)).toBeCloseTo(
+          aim,
+          10,
+        );
+        expect(Math.hypot(tip.x - actor.x, tip.y - actor.y)).toBeCloseTo(
+          WEAPONS.knife.range - 0.45 * (1 - Math.sin(Math.PI * phase)),
+          10,
+        );
+      }
+    }
   });
 });

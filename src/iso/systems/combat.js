@@ -8,7 +8,12 @@ import { countItem, removeItem } from "./inventory.js";
 import { ZTYPES } from "../data/zombies.js";
 import { solidInteriorAt } from "../world/interiors.js";
 import { moveActor } from "./actors.js";
-import { WEAPONS } from "../data/weapons.js";
+import {
+  MELEE_ARC,
+  MELEE_TARGET_RADIUS,
+  MELEE_SWING_TIME,
+  WEAPONS,
+} from "../data/weapons.js";
 
 let rng = mulberry32(7);
 export function initCombat(seed) {
@@ -33,6 +38,7 @@ export function createCombat() {
     throwCd: 0, // кулдаун метательного оружия
     swingT: 0, // анимация замаха
     swingAng: 0, // курсор удара (мировой угол)
+    swingRange: 0, // дальность выполненного удара для рендера
     hurtFlash: 0,
     shake: 0,
     dead: false,
@@ -100,7 +106,10 @@ export function updateCombat(
       a.dist += move / n;
       // стены и перегородки с проёмами дверей/разбитых окон; внутри здания
       // стрела летит свободно, пока не упёрлась в стену или мебель
-      if (a.dist > ARROW_RANGE || solidInteriorAt(city, nx, ny, 0.05, level)) {
+      if (
+        a.dist > ARROW_RANGE ||
+        solidInteriorAt(city, nx, ny, 0.05, level, true)
+      ) {
         a.alive = false;
         // воткнулась в стену/предмет — остаётся торчать (не на излёте дистанции)
         if (a.dist <= ARROW_RANGE)
@@ -163,7 +172,7 @@ export function updateCombat(
             continue;
           a.alive = false;
           C.stuck.push({ x: nx, y: ny, dx: a.dx, dy: a.dy, t: 0, ttl: 30 });
-          C.onPractice?.("bow", target);
+          C.onPractice?.("bow", target, Math.round(34 * (mods?.bowDmgK ?? 1)));
           break;
         }
       a.x = nx;
@@ -609,8 +618,9 @@ export function hitZombieMelee(
 export function meleeAttack(C, player, aim, city, weapon, mods = null) {
   if (C.dead || C.meleeCd > 0) return 0;
   C.meleeCd = weapon.cd;
-  C.swingT = 0.22;
+  C.swingT = MELEE_SWING_TIME;
   C.swingWeapon = weapon.id;
+  C.swingRange = weapon.range;
   const ang = Math.atan2(aim.y - player.y, aim.x - player.x);
   C.swingAng = ang;
   const lvl = player.level || 0;
@@ -620,10 +630,10 @@ export function meleeAttack(C, player, aim, city, weapon, mods = null) {
     const dx = z.x - player.x,
       dy = z.y - player.y;
     const d = Math.hypot(dx, dy);
-    if (d > weapon.range + 0.35) continue;
+    if (d > weapon.range + MELEE_TARGET_RADIUS) continue;
     let da = Math.abs(Math.atan2(dy, dx) - ang);
     if (da > Math.PI) da = 2 * Math.PI - da;
-    if (da > 0.9) continue; // дуга ~±50°
+    if (da > MELEE_ARC) continue;
     const dmg = Math.round(weapon.dmg * (mods?.meleeDmgK ?? 1));
     hitZombieMelee(C, player, z, weapon, "melee", dmg);
     hits++;
@@ -632,12 +642,16 @@ export function meleeAttack(C, player, aim, city, weapon, mods = null) {
     const dx = target.x - player.x;
     const dy = target.y - player.y;
     const d = Math.hypot(dx, dy);
-    if (d > weapon.range + 0.35) continue;
+    if (d > weapon.range + MELEE_TARGET_RADIUS) continue;
     let da = Math.abs(Math.atan2(dy, dx) - ang);
     if (da > Math.PI) da = 2 * Math.PI - da;
-    if (da > 0.9) continue;
+    if (da > MELEE_ARC) continue;
     hits++;
-    C.onPractice?.(weapon.id, target);
+    C.onPractice?.(
+      weapon.id,
+      target,
+      Math.round(weapon.dmg * (mods?.meleeDmgK ?? 1)),
+    );
   }
   for (const z of city.zombies) {
     if (z.dead) continue;

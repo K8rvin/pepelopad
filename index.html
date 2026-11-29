@@ -222,15 +222,19 @@
         align-items: center;
         justify-content: center;
         background: rgba(10, 12, 9, 0.55);
-        z-index: 30;
+        z-index: 45;
       }
       #ui .panel {
         background: rgba(17, 20, 14, 0.97);
         border: 1px solid #596248;
         padding: 14px 18px;
-        min-width: 420px;
+        width: min(560px, calc(100vw - 32px));
+        min-width: 0;
+        max-width: calc(100vw - 32px);
         max-height: 88vh;
         overflow-y: auto;
+        overflow-x: hidden;
+        box-sizing: border-box;
         color: #ece5d0;
       }
       #ui h3 {
@@ -241,28 +245,41 @@
       }
       #ui .grid {
         display: grid;
-        grid-template-columns: repeat(8, 44px);
-        gap: 4px;
+        grid-template-columns: repeat(8, minmax(0, 64px));
+        gap: 6px;
+        width: 100%;
+        max-width: 554px;
       }
       #ui .slot {
-        width: 44px;
-        height: 44px;
+        width: 100%;
+        height: auto;
+        aspect-ratio: 1;
+        min-width: 0;
+        box-sizing: border-box;
         background: #1b2016;
         border: 1px solid #39402e;
         position: relative;
         display: flex;
         align-items: center;
         justify-content: center;
+        cursor: pointer;
+      }
+      #ui .slot:hover {
+        background: #262c1e;
+        border-color: #697553;
       }
       #ui .slot .ic {
-        font-size: 20px;
+        width: 36px;
+        height: 36px;
+        object-fit: contain;
       }
       #ui .slot .n {
         position: absolute;
-        right: 2px;
-        bottom: 0;
-        font-size: 10px;
+        right: 4px;
+        bottom: 2px;
+        font-size: 12px;
         color: #ffb23e;
+        text-shadow: 0 1px 2px #000;
       }
       #ui .loot-row {
         display: flex;
@@ -301,8 +318,9 @@
         color: #9a9478;
       }
       #ui .panel.wide {
-        min-width: 640px;
-        max-width: 92vw;
+        width: min(760px, calc(100vw - 32px));
+        min-width: 0;
+        max-width: calc(100vw - 32px);
       }
       #ui .skill-row {
         display: flex;
@@ -337,31 +355,51 @@
       }
       #ui .slot.sel {
         border-color: #ffb23e;
+        background: #2b2c1d;
+        box-shadow: inset 0 0 0 1px rgba(255, 178, 62, 0.25);
       }
-      #ui .ctxmenu {
-        position: absolute;
-        left: 0;
-        top: 46px;
-        z-index: 5;
-        display: flex;
-        flex-direction: column;
+      #ui .item-actions {
+        margin-top: 10px;
+        padding: 10px 12px;
         background: #1b2016;
         border: 1px solid #596248;
-        min-width: 150px;
+        box-sizing: border-box;
       }
-      #ui .ctxmenu button {
-        background: none;
-        border: none;
-        color: #ece5d0;
-        text-align: left;
-        padding: 5px 8px;
-        cursor: pointer;
-        font: inherit;
-        font-size: 11px;
+      #ui .item-caption {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: 12px;
+      }
+      #ui .item-name {
+        color: #ffd76a;
+        font-size: 15px;
+      }
+      #ui .item-count {
+        color: #c2beb2;
+        font-size: 13px;
         white-space: nowrap;
       }
-      #ui .ctxmenu button:hover {
+      #ui .item-buttons {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+        margin-top: 8px;
+      }
+      #ui .item-buttons button {
         background: #39402e;
+        border: 1px solid #596248;
+        color: #ece5d0;
+        text-align: left;
+        padding: 6px 10px;
+        min-height: 32px;
+        cursor: pointer;
+        font: inherit;
+        font-size: 12px;
+      }
+      #ui .item-buttons button:hover {
+        background: #4a5438;
+        border-color: #7b8862;
       }
       #ui .loot-row button:disabled {
         opacity: 0.4;
@@ -393,6 +431,32 @@
       .tabbar button.sel {
         border-color: #ffb23e;
         color: #ffb23e;
+      }
+      @media (max-width: 600px) {
+        #ui .panel,
+        #ui .panel.wide {
+          width: calc(100vw - 16px);
+          max-width: calc(100vw - 16px);
+          padding: 12px;
+        }
+        #ui .grid {
+          grid-template-columns: repeat(6, minmax(0, 64px));
+          gap: 4px;
+          max-width: 404px;
+        }
+        #ui .slot .ic {
+          width: 32px;
+          height: 32px;
+        }
+        .tabbar {
+          flex-wrap: wrap;
+          justify-content: center;
+        }
+      }
+      @media (max-width: 400px) {
+        #ui .grid {
+          grid-template-columns: repeat(5, minmax(0, 64px));
+        }
       }
       /* ── журнал ── */
       .journal .j-name {
@@ -466,6 +530,67 @@
       #ui .tutorial-hint {
         color: #ffd76a;
         margin-bottom: 10px;
+      }
+      /* ── чтение документов ── */
+      #reader {
+        display: none;
+        position: fixed;
+        inset: 0;
+        z-index: 40;
+        align-items: center;
+        justify-content: center;
+        background: rgba(8, 10, 7, 0.72);
+        padding: 20px;
+        box-sizing: border-box;
+      }
+      #reader .reader-paper {
+        width: min(680px, 92vw);
+        max-height: 82vh;
+        overflow-y: auto;
+        padding: 28px 32px;
+        color: #29271f;
+        background: #d8cfb5;
+        border: 2px solid #6a5b43;
+        box-shadow: 0 12px 45px #000;
+        box-sizing: border-box;
+      }
+      #reader h2 {
+        margin: 0 0 18px;
+        color: #513d2b;
+        font-size: 23px;
+        letter-spacing: 1px;
+      }
+      #reader p {
+        font-size: 16px;
+        line-height: 1.65;
+        margin: 0 0 16px;
+      }
+      #reader .reader-close {
+        background: #513d2b;
+        color: #f0e7d1;
+        border: 1px solid #806d50;
+        padding: 7px 18px;
+        font: inherit;
+        cursor: pointer;
+      }
+      #reader .reader-close:hover {
+        background: #6b543b;
+      }
+      #reader .reader-hint {
+        margin-top: 10px;
+        color: #6c604d;
+        font-size: 12px;
+      }
+      @media (max-width: 700px) {
+        #reader {
+          padding: 10px;
+        }
+        #reader .reader-paper {
+          padding: 20px;
+        }
+        #reader p {
+          font-size: 15px;
+        }
       }
       /* ── диалог ── */
       #dlg {
@@ -1338,6 +1463,7 @@
     <div id="debug"></div>
     <div id="ui"></div>
     <div id="dlg"></div>
+    <div id="reader"></div>
     <div id="levelup"></div>
     <div id="bigmap"></div>
     <div id="death"></div>
@@ -1353,7 +1479,7 @@
         <button id="pNew">Новая игра (сброс)</button>
         <button id="pMenu">Главное меню</button>
         <div class="hint">
-          WASD — движение/руль · ЛКМ — оружие · 4 — Молотов · E —
+          WASD — движение/руль · ЛКМ — атака · 1–4/колесико — оружие · E —
           обыск/сесть/лестница · I — рюкзак · C — крафт · P — персонаж · J —
           журнал · M — карта<br />
           Q — еда · H — бинт · B — разбить окно · X — спуск с этажа · F —

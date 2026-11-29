@@ -131,7 +131,7 @@ export const MAIN_QUESTS = [
             label: "Довести Нину до мотеля",
           },
         ],
-        target: { site: "motel" },
+        target: { npc: "gromov" },
       },
       {
         desc: "Вместе с Ниной пройди проверку у ворот.",

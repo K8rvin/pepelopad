@@ -15,6 +15,9 @@ function emptyCity() {
   city.cars.length = 0;
   city.zombies.length = 0;
   city.trees.length = 0;
+  city.bushes.length = 0;
+  city.stumps.length = 0;
+  city.branches.length = 0;
   city.lamps.length = 0;
   city.fences.length = 0;
   city.containers.length = 0;
@@ -50,12 +53,13 @@ describe("машина сносит мелкие объекты", () => {
   it("контейнер сбивается и больше не обыскивается", () => {
     const city = emptyCity();
     city.containers.push({ x: 50, y: 40 });
-    city.cars.push({ x: 44, y: 39.6, axis: "x", wreck: false });
+    city.cars.push({ x: 44, y: 39.4, axis: "x", wreck: false });
     initVehicles(city);
     buildSolidIndex(city);
     const loot = createLoot(city);
     const car = city.cars[0];
     car.fuel = 40;
+    car.v = 4;
     drive(city, car, 300, createCombat());
     expect(city.containers[0].dead).toBe(true);
     expect(nearestContainer(loot, 50, 40, 2)).toBeNull();
