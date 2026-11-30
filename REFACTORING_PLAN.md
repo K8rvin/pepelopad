@@ -1464,16 +1464,16 @@ NPC сейчас пассивны: зомби атакуют спутников,
 
 Итог этапа (30.11.2026): `renderPayload` → `render/payload.js` (`buildRenderPayload`, read-only, изменяемые величины геттерами); мышь/прицел → `core/input.js` (`attachMouse` + `aimPointFrom`, подэтап c этапа 89 закрыт). main.js 1238 → 1172. Вся игровая логика (симуляция, ввод, таргетинг, рендер-payload, HUD/подсказка) теперь в профильных модулях; main — создание состояния, проводка, boot, `__city`. 333 unit / 63 e2e зелёные; бюджет кадра прежний; format/build/git diff --check зелёные.
 
-#### 93. renderWorld → проходы с frame-контекстом (В РАБОТЕ)
+#### 93. renderWorld → проходы с frame-контекстом
 
 - [x] (a) 40 параметров → один frame-контекст: `renderWorld` уже принимает один destructured-объект (`buildRenderPayload`), подэтап выполнен по факту.
 - [x] (b) проход земли/чанков → `drawGroundPass` (очереди и бюджет запечки не меняются);
 - [x] (c) оверлеи (подсказки, квестовые маркеры, комикс, вспышка урона, затемнение смерти) → `drawOverlayPass`;
-- [ ] (d) сбор и отрисовка depth-прохода — отдельные функции; `renderWorld` становится оркестратором ≤ ~200 строк.
+- [x] (d) сбор и отрисовка depth-прохода — отдельные функции; `renderWorld` становится оркестратором ≤ ~200 строк.
 
 Критерий после КАЖДОГО подэтапа: `cityDoorProjection`/`cityPropPhysics`/`citySuburb`/`cityNightLit`/`cityChunkStream`/`cityGlowPerformance` зелёные + контрольные скриншоты; медиана/p95 кадра не хуже baseline.
 
-Прогресс (30.11.2026): часть 1 (подэтапы b+c) выполнена и проверена — земляной и оверлей-проходы вынесены в функции того же модуля (`drawGroundPass`, `drawOverlayPass`), поведение и бюджет кадра не изменились (glow median 16.7 / p95 16.7). Часть 2 (подэтап d) идёт проверяемыми инкрементами: инкремент 1 — коллекция зданий → `collectBuildings`; инкремент 2 — уличные пропсы → `collectStreetProps` (деревья/кусты/остановки/знаки/лампы/скамейки + reconcileStreetDepths). Остались: наземные пропсы (контейнеры/бочки/заборы/АЗС), актёры/машины, лагеря/выжившие/сюжетные двери, трупы/стрелы + сортировка/отрисовка/ночь/пепел/прицел. Общие `push`/`vis`/`items`/`playerDepth` передаются в helpers параметрами.
+Итог этапа (30.11.2026): `renderWorld` (было ~1470 строк) декомпозирован в оркестратор (~130 строк логики): setup камеры/земли → `drawGroundPass` → depth-setup (items/vis/push/playerDepth/depthActors) → `collectBuildings` / `collectStreetProps` / `collectGroundProps` / `collectActors` / `collectCamps` → `drawDepthItems` (снаряды/искры + сортировка + ночь/пепел/виньетка/Матка/прицел) → `drawOverlayPass`. Helpers того же модуля, общие `push`/`vis`/`items`/`playerDepth` передаются параметрами; `SPR` (атлас) проброшен явно. Пойман и устранён регресс: `SPR` — параметр payload, а не модульный импорт (ReferenceError в collectActors при отрисовке зомби/игрока) — добавлен в deps трёх helpers. Неиспользуемый `sideQuestTarget` убран из параметров renderWorld. 333 unit / 63 e2e зелёные; бюджет кадра прежний (glow median 16.7 / p95 16.7); format/build/git diff --check зелёные.
 
 #### 94. cityGen → solids.js
 

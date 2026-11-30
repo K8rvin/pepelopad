@@ -272,10 +272,629 @@ function drawGroundPass({
     }
 }
 
+// Лагеря/выжившие/сюжетные объекты/двери/ворота/база в depth-проход (этап 93).
+function collectCamps({
+  ctx,
+  city,
+  vis,
+  push,
+  R,
+  camps,
+  npcs,
+  survivors,
+  interactions,
+  interactionTarget,
+  questTarget,
+  player,
+  playerDepth,
+  inside,
+  story,
+  siege,
+  base,
+  now,
+  toX,
+  toY,
+  zoom,
+}) {
+  // лагеря выживших: палатки, ящики, костёр и NPC
+  if (camps)
+    for (const c of camps) {
+      if (!vis(c.x, c.y, 170, 150)) continue;
+      for (const [ox, oy, col] of [
+        [-3.2, -2.2, "#5a6248"],
+        [2.6, -3.0, "#6a6252"],
+      ]) {
+        const tx = c.x + ox,
+          ty = c.y + oy;
+        push(
+          actorDepth(city, { x: tx, y: ty, r: 1 }),
+          1,
+          () => drawTent(ctx, tx, ty, col, toX, toY, zoom),
+          tx + ty,
+        );
+      }
+      for (const [ox, oy] of [
+        [-2.2, 2.0],
+        [3.0, 1.6],
+      ]) {
+        const tx = c.x + ox,
+          ty = c.y + oy;
+        push(
+          actorDepth(city, { x: tx, y: ty, r: 0.5 }),
+          1,
+          () => drawCrate(ctx, tx, ty, toX, toY, zoom),
+          tx + ty,
+        );
+      }
+      push(c.x + c.y, 1, () => drawFire(ctx, c.x, c.y, toX, toY, zoom, now));
+      const def = campDef(c);
+      if (!npcs?.some((n) => n.camp === c.id && !n.hidden))
+        push(
+          actorDepth(city, { x: c.x + 1, y: c.y + 1, r: 0.35 }),
+          2,
+          () => drawCampNpc(ctx, c, def, player, toX, toY, zoom),
+          c.x + c.y + 2,
+        );
+      for (const [i, key] of ["resident_man", "resident_woman"].entries()) {
+        const pos = { x: c.x - 0.8 + i * 3.8, y: c.y + 0.2, r: 0.35 };
+        if (!vis(pos.x, pos.y, 50, 65)) continue;
+        push(
+          actorDepth(city, pos),
+          2,
+          () => drawCampResident(ctx, pos, key, toX, toY, zoom),
+          pos.x + pos.y,
+        );
+      }
+      // спасённые без NPC-двойника: именованный спрайт на слоте лагеря;
+      // с двойником (Нина, Павел) рисует только npcs-проход
+      for (const id of c.rescued || []) {
+        const s = survivors?.find((k) => k.id === id);
+        if (!s || s.hidden || s.state !== "rescued") continue;
+        if (npcs?.some((n) => n.id === id && !n.hidden)) continue;
+        if (!vis(s.x, s.y, 50, 65)) continue;
+        push(
+          actorDepth(city, s),
+          2,
+          () => drawSurvivor(ctx, s, player, toX, toY, zoom, R),
+          s.x + s.y,
+        );
+      }
+    }
+
+  if (survivors)
+    for (const survivor of survivors) {
+      // rescued рисует лагерь или NPC-двойник — здесь только живые роли
+      if (
+        survivor.hidden ||
+        survivor.state === "rescued" ||
+        !vis(survivor.x, survivor.y, 50, 65)
+      )
+        continue;
+      const sb = inside || buildingAtPoint(city, survivor.x, survivor.y);
+      if (sb && sb !== inside) {
+        R.interiorSkipped++;
+        continue;
+      }
+      push(
+        actorDepth(city, survivor),
+        2,
+        () => drawSurvivor(ctx, survivor, player, toX, toY, zoom, R),
+        survivor.x + survivor.y,
+      );
+    }
+  if (interactions)
+    for (const object of interactions.objects) {
+      if (
+        !object.visible ||
+        object.kind === "door" ||
+        !vis(object.x, object.y, 55, 55)
+      )
+        continue;
+      push(
+        object.x + object.y + (object.depthBias || 0),
+        1,
+        () =>
+          drawStoryObject(
+            ctx,
+            object,
+            interactionTarget?.kind === "object" &&
+              interactionTarget.value === object,
+            toX,
+            toY,
+            zoom,
+          ),
+        object.x + object.y,
+      );
+    }
+  // заваленные сюжетные двери: полотно с досками, пока замок не снят
+  for (const lock of city.storyLocks || []) {
+    const object = interactions?.objects.find((o) => o.id === lock.id);
+    if (object?.unlocked) continue;
+    const b = city.buildings.find((k) => k.id === lock.buildingId);
+    if (!b) continue;
+    const interior = lock.y1 < b.h;
+    if (interior && inside !== b) continue;
+    const wx = b.x + (lock.x1 + lock.x2) / 2;
+    let wy = b.y + (lock.y1 + lock.y2) / 2;
+    if (interior) {
+      const it = getInterior(null, b);
+      const walls = [it.corrA, it.corrB].filter(Number.isFinite);
+      if (walls.length)
+        wy =
+          b.y +
+          walls.reduce((a, c) =>
+            Math.abs(c + b.y - wy) < Math.abs(a + b.y - wy) ? c : a,
+          );
+    }
+    if (!vis(wx, wy, 55, 55)) continue;
+    const img = SPRTEX.base_door_barricade || SPRTEX.door_entry;
+    if (!img) continue;
+    const highlighted =
+      !!object &&
+      !object.unlocked &&
+      ((questTarget?.door && questTarget.id === lock.id) ||
+        Math.hypot(player.x - wx, player.y - wy) < 2.2);
+    const depth = interior
+      ? wx + wy + 0.02
+      : exteriorDoorDepth(b, player, playerDepth);
+    push(
+      depth,
+      1,
+      () =>
+        drawStoryDoor(
+          ctx,
+          img,
+          wx,
+          wy,
+          toX,
+          toY,
+          zoom,
+          highlighted,
+          now,
+          R,
+          interactionTarget?.kind === "object" &&
+            interactionTarget.value === object
+            ? object.name
+            : null,
+        ),
+      interior ? wx + wy : b.x + b.w + b.y + b.h + 0.02,
+    );
+  }
+  if (siege?.gate && (siege.active || story?.projects.includes("gate"))) {
+    const gate = siege.gate;
+    // ворота — одна широкая баррикада поперёк проезда (ось X → зеркало)
+    push(gate.x + 1.5 + gate.y, 1, () =>
+      drawGroundSprite(
+        ctx,
+        SPRTEX.barricade_gate,
+        gate.x + 1.5,
+        gate.y,
+        110,
+        zoom,
+        toX,
+        toY,
+        true,
+      ),
+    );
+    if (siege.active) {
+      const p = w2s(gate.x + 1.5, gate.y);
+      ctx.fillStyle = "#171a14";
+      ctx.fillRect(toX(p.x) - 35, toY(p.y) - 40, 70, 7);
+      ctx.fillStyle =
+        siege.gateHp < siege.gateMaxHp * 0.3 ? "#c05a4a" : "#7ac06a";
+      ctx.fillRect(
+        toX(p.x) - 34,
+        toY(p.y) - 39,
+        68 * (siege.gateHp / siege.gateMaxHp),
+        5,
+      );
+      if (siege.phase === "respite") {
+        ctx.fillStyle = "#ffd76a";
+        ctx.textAlign = "center";
+        ctx.fillText(
+          `Волна ${siege.wave + 1} через ${Math.ceil(siege.timer)} с`,
+          toX(p.x),
+          toY(p.y) - 50,
+        );
+      }
+    }
+  }
+
+  // база вне здания — только совместимость со старым состоянием до синхронизации
+  if (
+    base &&
+    base.founded &&
+    !base.buildingId &&
+    vis(base.x, base.y, 220, 180)
+  ) {
+    const bx = base.x,
+      by = base.y;
+    push(bx + by, 1, () => drawFlag(ctx, bx, by, toX, toY, zoom), bx + by);
+    const nBar = base.structures.filter((id) => id === "barricade").length;
+    for (let i = 0; i < nBar * 3; i++) {
+      const a = (i / (nBar * 3)) * Math.PI * 2;
+      const tx = bx + Math.cos(a) * 5,
+        ty = by + Math.sin(a) * 5;
+      const flip = Math.abs(Math.sin(a)) > Math.abs(Math.cos(a));
+      push(
+        actorDepth(city, { x: tx, y: ty, r: 0.5 }),
+        1,
+        () => drawBarricade(ctx, tx, ty, flip, toX, toY, zoom),
+        tx + ty,
+      );
+    }
+    const nHouse = base.structures.filter((id) => id === "housing").length;
+    for (let i = 0; i < nHouse; i++) {
+      const tx = bx - 3 + i * 3,
+        ty = by - 3;
+      push(
+        actorDepth(city, { x: tx, y: ty, r: 1 }),
+        1,
+        () => drawTent(ctx, tx, ty, "#5a6248", toX, toY, zoom),
+        tx + ty,
+      );
+    }
+    const nGarden = base.structures.filter((id) => id === "garden").length;
+    for (let i = 0; i < nGarden; i++) {
+      const tx = bx + 3,
+        ty = by - 2 + i * 2;
+      push(
+        tx + ty,
+        0.5,
+        () => drawGarden(ctx, tx, ty, toX, toY, zoom),
+        tx + ty,
+      );
+    }
+    if (base.structures.includes("storage"))
+      push(
+        actorDepth(city, { x: bx + 2, y: by + 2, r: 0.5 }),
+        1,
+        () => drawCrate(ctx, bx + 2, by + 2, toX, toY, zoom),
+        bx + by + 4,
+      );
+    for (let i = 0; i < base.residents; i++) {
+      const tx = bx + 1 + i * 1.5,
+        ty = by + 1;
+      push(
+        actorDepth(city, { x: tx, y: ty, r: 0.35 }),
+        2,
+        () =>
+          drawCampNpc(
+            ctx,
+            { x: tx - 1, y: ty - 1 },
+            { npc: { name: "Житель" } },
+            player,
+            toX,
+            toY,
+            zoom,
+          ),
+        tx + ty,
+      );
+    }
+  }
+
+  if (base?.founded && base.buildingId) {
+    const building = city.buildings.find((b) => b.id === base.buildingId);
+    if (building) {
+      const gardens = base.structures.filter((id) => id === "garden").length;
+      for (let i = 0; i < gardens; i++) {
+        const x = building.x + building.doorU + 1.8 + i * 1.4;
+        const y = building.y + building.h + 1.3;
+        push(x + y, 0.5, () => drawGarden(ctx, x, y, toX, toY, zoom), x + y);
+      }
+      if (inside === building)
+        for (let i = 0; i < base.residents; i++) {
+          const pos = {
+            x: building.x + building.w / 2 - 0.8 + (i % 3) * 1.1,
+            y: building.y + building.h / 2 + Math.floor(i / 3) * 1.1,
+            r: 0.35,
+          };
+          push(
+            actorDepth(city, pos),
+            2,
+            () =>
+              drawCampResident(
+                ctx,
+                pos,
+                i % 2 ? "resident_woman" : "resident_man",
+                toX,
+                toY,
+                zoom,
+              ),
+            pos.x + pos.y,
+          );
+        }
+    }
+  }
+}
+
+// Актёры и машины в depth-проход (этап 93): машины снаружи, зомби/игрок/NPC
+// с фильтрацией по этажу и видимости внутри зданий.
+function collectActors({
+  ctx,
+  SPR,
+  city,
+  inside,
+  vis,
+  push,
+  depthActors,
+  zombies,
+  player,
+  R,
+  inCar,
+  combat,
+  aim,
+  now,
+  npcs,
+  questNpcId,
+  interactionTarget,
+  toX,
+  toY,
+  zoom,
+}) {
+  // машины не рисуем, когда игрок внутри здания (снаружи скрыты стенами)
+  if (!inside)
+    city.cars.forEach((car, i) => {
+      const cd = carDims(car);
+      if (!vis(car.x + cd.w / 2, car.y + cd.h / 2, 130, 100)) return;
+      push(carDepth(city, car, depthActors), 1, () =>
+        drawCar(ctx, car, i, toX, toY, zoom),
+      );
+    });
+  player._insideB = inside;
+  for (const z of zombies) {
+    if (z.dead) continue;
+    // зомби другого этажа не рисуем (игрок upstairs/downstairs)
+    if ((z.level || 0) !== (player.level || 0)) continue;
+    if (!vis(z.x, z.y, 40, 55)) continue;
+    z._insideB = inside || buildingAtPoint(city, z.x, z.y);
+    // актёр внутри чужого/закрытого здания при игроке снаружи не виден
+    if (z._insideB && z._insideB !== inside) {
+      R.interiorSkipped++;
+      continue;
+    }
+    push(
+      actorDepth(city, z),
+      2,
+      () => {
+        drawActor(ctx, z, SPR, toX, toY, zoom, false, null, null, R.gait);
+        if (z.burnT > 0)
+          R.drawCalls += drawBurningActor(ctx, z, toX, toY, zoom, now);
+      },
+      z.x + z.y,
+    );
+  }
+  if (!inCar)
+    push(
+      actorDepth(city, player),
+      2,
+      () => {
+        drawActor(ctx, player, SPR, toX, toY, zoom, true, combat, aim, R.gait);
+        R.drawCalls += drawStealthNoise(ctx, player, toX, toY, zoom);
+      },
+      player.x + player.y,
+    );
+
+  // NPC (спрайт выжившего + подпись вблизи); actorDepth — чтобы стоящий
+  // перед южной стеной не оказывался за фасадом
+  if (npcs)
+    for (const n of npcs) {
+      if (n.hidden || !vis(n.x, n.y, 45, 60)) continue;
+      const nb = inside || buildingAtPoint(city, n.x, n.y);
+      // внутри здания при игроке снаружи NPC не рисуем (голос за дверью — да,
+      // силуэт сквозь стену — нет); E у двери работает по координатам
+      if (nb && nb !== inside) {
+        R.interiorSkipped++;
+        n._drawn = false;
+        continue;
+      }
+      push(actorDepth(city, n), 2, () => {
+        n._drawn = true;
+        const p = w2s(n.x, n.y);
+        ctx.fillStyle = "rgba(16,20,26,0.35)";
+        ctx.beginPath();
+        ctx.ellipse(toX(p.x), toY(p.y), 14 * zoom, 6 * zoom, 0, 0, 7);
+        ctx.fill();
+        const spriteKey =
+          n.sprite === "survivor" ? "survivor" : `npc_${n.sprite || n.id}`;
+        const img = SPRTEX[spriteKey] || SPRTEX.survivor;
+        if (img) {
+          const h = 78 * zoom,
+            w = h * (img.width / img.height);
+          ctx.save();
+          ctx.translate(toX(p.x), toY(p.y));
+          if ((n.face || 1) < 0) ctx.scale(-1, 1);
+          GAITS.standstep(ctx, img, w, h, zoom, n.walkPh || 0, n.moving, null);
+          ctx.restore();
+        }
+        if (n.swingT > 0)
+          R.drawCalls += drawMeleeSwing(ctx, n, n, toX, toY, zoom);
+        if (n.hurtT > 0) {
+          ctx.strokeStyle = `rgba(224,67,56,${n.hurtT / 0.3})`;
+          ctx.lineWidth = 2 * zoom;
+          ctx.beginPath();
+          ctx.ellipse(toX(p.x), toY(p.y), 17 * zoom, 7 * zoom, 0, 0, 7);
+          ctx.stroke();
+          R.drawCalls++;
+        }
+        if (Math.hypot(player.x - n.x, player.y - n.y) < 6) {
+          ctx.font = `${11 * zoom}px monospace`;
+          ctx.textAlign = "center";
+          // имя не дублируем, если над NPC уже висит квестовая подпись
+          if (n.id !== questNpcId) {
+            ctx.fillStyle = "#0a0c09";
+            ctx.fillText(n.name, toX(p.x) + 1, toY(p.y) - 84 * zoom + 1);
+            ctx.fillStyle = "#a6e83c";
+            ctx.fillText(n.name, toX(p.x), toY(p.y) - 84 * zoom);
+          }
+          if (
+            interactionTarget?.kind === "npc" &&
+            interactionTarget.value === n
+          ) {
+            ctx.fillStyle = "#9a9478";
+            ctx.fillText("E — говорить", toX(p.x), toY(p.y) - 70 * zoom);
+          }
+          ctx.textAlign = "left";
+        }
+        R.drawCalls += 2;
+      });
+    }
+}
+
+// Наземные пропсы в depth-проход (этап 93): контейнеры/шины/бочки/заборы/АЗС
+// и outline-свечение ящиков-целей на глубине самого ящика.
+function collectGroundProps({
+  ctx,
+  SPR,
+  city,
+  vis,
+  push,
+  R,
+  loot,
+  highlight,
+  questSearchIds,
+  now,
+  depthActors,
+  toX,
+  toY,
+  zoom,
+}) {
+  for (const cn of city.containers) {
+    if (cn.dead || !vis(cn.x, cn.y, 40, 35)) continue;
+    push(actorDepth(city, cn), 1, () => {
+      const p = w2s(cn.x, cn.y);
+      if (cn.kind === "crate") {
+        drawCrate(ctx, cn.x, cn.y, toX, toY, zoom);
+        return;
+      }
+      const img = SPRTEX.dumpster;
+      if (img) {
+        const w = 66 * zoom,
+          h = w * (img.height / img.width);
+        ctx.drawImage(img, toX(p.x) - w / 2, toY(p.y) - h, w, h);
+      } else
+        ctx.drawImage(
+          SPR.container,
+          toX(p.x) - 36 * zoom,
+          toY(p.y) - 48 * zoom,
+          72 * zoom,
+          56 * zoom,
+        );
+      R.drawCalls++;
+    });
+  }
+  // outline: свечение силуэта ящика-цели на глубине самого ящика,
+  // а не в оверлее — иначе светящийся спрайт лезет поверх персонажа
+  if (highlight === "outline" && questSearchIds?.length && loot)
+    for (const c of loot.containers) {
+      if (
+        !questSearchIds.includes(c.id) ||
+        loot.opened.has(c.id) ||
+        c.src?.dead ||
+        !vis(c.x, c.y, 40, 35)
+      )
+        continue;
+      push(
+        actorDepth(city, c) + 0.001,
+        1,
+        () => {
+          const img = SPRTEX.crate_wood;
+          if (!img) return;
+          const p = w2s(c.x, c.y);
+          const w = 52 * zoom,
+            h = w * (img.height / img.width);
+          const glow = getGlowSprite(R, img, w, h, zoom);
+          ctx.save();
+          ctx.globalAlpha = 0.6 + 0.25 * Math.sin(now * 4);
+          ctx.drawImage(
+            glow.canvas,
+            toX(p.x) - w / 2 - glow.pad,
+            toY(p.y) - h - glow.pad,
+          );
+          ctx.globalAlpha = 1;
+          ctx.drawImage(img, toX(p.x) - w / 2, toY(p.y) - h, w, h);
+          ctx.restore();
+          R.drawCalls += 2;
+        },
+        c.x + c.y,
+      );
+    }
+  for (const t of city.tires) {
+    if (t.dead || !vis(t.x, t.y, 32, 25)) continue;
+    push(actorDepth(city, t), 1, () => {
+      const p = w2s(t.x, t.y);
+      const img = SPRTEX.tires;
+      if (img) {
+        const w = 48 * zoom,
+          h = w * (img.height / img.width);
+        ctx.drawImage(img, toX(p.x) - w / 2, toY(p.y) - h, w, h);
+      } else
+        ctx.drawImage(
+          SPR.tires,
+          toX(p.x) - 28 * zoom,
+          toY(p.y) - 36 * zoom,
+          56 * zoom,
+          40 * zoom,
+        );
+      R.drawCalls++;
+    });
+  }
+  for (const br of city.barrels) {
+    if (br.dead || !vis(br.x, br.y, 20, 22)) continue;
+    push(actorDepth(city, br), 1, () => {
+      const p = w2s(br.x, br.y);
+      const img = SPRTEX.barrel;
+      if (img) {
+        const w = 30 * zoom,
+          h = w * (img.height / img.width);
+        ctx.drawImage(img, toX(p.x) - w / 2, toY(p.y) - h, w, h);
+      }
+      R.drawCalls++;
+    });
+  }
+  for (const f of city.fences) {
+    if (f.dead) continue;
+    for (let u = f.x0; u < (f.axis === "x" ? f.x1 : f.x0 + 1); u++)
+      for (let v = f.y0; v < (f.axis === "y" ? f.y1 : f.y0 + 1); v++) {
+        if (!vis(u + 0.5, v + 0.5, 36, 40)) continue;
+        push(u + v + 0.5, 1, () => {
+          const p = w2s(u, v);
+          ctx.drawImage(
+            f.axis === "x" ? SPR.fenceX : SPR.fenceY,
+            toX(p.x) - 32 * zoom,
+            toY(p.y) - 38 * zoom,
+            64 * zoom,
+            76 * zoom,
+          );
+          R.drawCalls++;
+        });
+      }
+  }
+  for (const station of city.gasStations || []) {
+    for (const pump of station.pumps)
+      push(actorDepth(city, pump), 1, () =>
+        drawFuelPump(ctx, pump, toX, toY, zoom),
+      );
+    for (const [x, y] of [
+      [station.x, station.y],
+      [station.x + station.w, station.y],
+      [station.x, station.y + station.h],
+      [station.x + station.w, station.y + station.h],
+    ])
+      push(actorDepth(city, { x, y }), 1, () =>
+        drawGasPillar(ctx, x, y, toX, toY, zoom),
+      );
+    push(buildingDepth(city, station, depthActors), 1, () =>
+      drawGasCanopy(ctx, station, toX, toY, zoom),
+    );
+  }
+}
+
 // Уличные пропсы в depth-проход (этап 93): деревья/кусты/остановки/знаки/
 // лампы/скамейки и т.д.; reconcileStreetDepths согласует глубину с игроком.
 function collectStreetProps({
   ctx,
+  SPR,
   city,
   player,
   vis,
@@ -622,7 +1241,6 @@ export function renderWorld({
   lootNearest,
   uiOpen,
   questTarget,
-  sideQuestTarget,
   inCar,
   npcs,
   survivors,
@@ -732,6 +1350,7 @@ export function renderWorld({
   });
   collectStreetProps({
     ctx,
+    SPR,
     city,
     player,
     vis,
@@ -742,554 +1361,154 @@ export function renderWorld({
     toY,
     zoom,
   });
-  for (const cn of city.containers) {
-    if (cn.dead || !vis(cn.x, cn.y, 40, 35)) continue;
-    push(actorDepth(city, cn), 1, () => {
-      const p = w2s(cn.x, cn.y);
-      if (cn.kind === "crate") {
-        drawCrate(ctx, cn.x, cn.y, toX, toY, zoom);
-        return;
-      }
-      const img = SPRTEX.dumpster;
-      if (img) {
-        const w = 66 * zoom,
-          h = w * (img.height / img.width);
-        ctx.drawImage(img, toX(p.x) - w / 2, toY(p.y) - h, w, h);
-      } else
-        ctx.drawImage(
-          SPR.container,
-          toX(p.x) - 36 * zoom,
-          toY(p.y) - 48 * zoom,
-          72 * zoom,
-          56 * zoom,
-        );
-      R.drawCalls++;
-    });
-  }
-  // outline: свечение силуэта ящика-цели на глубине самого ящика,
-  // а не в оверлее — иначе светящийся спрайт лезет поверх персонажа
-  if (highlight === "outline" && questSearchIds?.length && loot)
-    for (const c of loot.containers) {
-      if (
-        !questSearchIds.includes(c.id) ||
-        loot.opened.has(c.id) ||
-        c.src?.dead ||
-        !vis(c.x, c.y, 40, 35)
-      )
-        continue;
-      push(
-        actorDepth(city, c) + 0.001,
-        1,
-        () => {
-          const img = SPRTEX.crate_wood;
-          if (!img) return;
-          const p = w2s(c.x, c.y);
-          const w = 52 * zoom,
-            h = w * (img.height / img.width);
-          const glow = getGlowSprite(R, img, w, h, zoom);
-          ctx.save();
-          ctx.globalAlpha = 0.6 + 0.25 * Math.sin(now * 4);
-          ctx.drawImage(
-            glow.canvas,
-            toX(p.x) - w / 2 - glow.pad,
-            toY(p.y) - h - glow.pad,
-          );
-          ctx.globalAlpha = 1;
-          ctx.drawImage(img, toX(p.x) - w / 2, toY(p.y) - h, w, h);
-          ctx.restore();
-          R.drawCalls += 2;
-        },
-        c.x + c.y,
-      );
-    }
-  for (const t of city.tires) {
-    if (t.dead || !vis(t.x, t.y, 32, 25)) continue;
-    push(actorDepth(city, t), 1, () => {
-      const p = w2s(t.x, t.y);
-      const img = SPRTEX.tires;
-      if (img) {
-        const w = 48 * zoom,
-          h = w * (img.height / img.width);
-        ctx.drawImage(img, toX(p.x) - w / 2, toY(p.y) - h, w, h);
-      } else
-        ctx.drawImage(
-          SPR.tires,
-          toX(p.x) - 28 * zoom,
-          toY(p.y) - 36 * zoom,
-          56 * zoom,
-          40 * zoom,
-        );
-      R.drawCalls++;
-    });
-  }
-  for (const br of city.barrels) {
-    if (br.dead || !vis(br.x, br.y, 20, 22)) continue;
-    push(actorDepth(city, br), 1, () => {
-      const p = w2s(br.x, br.y);
-      const img = SPRTEX.barrel;
-      if (img) {
-        const w = 30 * zoom,
-          h = w * (img.height / img.width);
-        ctx.drawImage(img, toX(p.x) - w / 2, toY(p.y) - h, w, h);
-      }
-      R.drawCalls++;
-    });
-  }
-  for (const f of city.fences) {
-    if (f.dead) continue;
-    for (let u = f.x0; u < (f.axis === "x" ? f.x1 : f.x0 + 1); u++)
-      for (let v = f.y0; v < (f.axis === "y" ? f.y1 : f.y0 + 1); v++) {
-        if (!vis(u + 0.5, v + 0.5, 36, 40)) continue;
-        push(u + v + 0.5, 1, () => {
-          const p = w2s(u, v);
-          ctx.drawImage(
-            f.axis === "x" ? SPR.fenceX : SPR.fenceY,
-            toX(p.x) - 32 * zoom,
-            toY(p.y) - 38 * zoom,
-            64 * zoom,
-            76 * zoom,
-          );
-          R.drawCalls++;
-        });
-      }
-  }
-  for (const station of city.gasStations || []) {
-    for (const pump of station.pumps)
-      push(actorDepth(city, pump), 1, () =>
-        drawFuelPump(ctx, pump, toX, toY, zoom),
-      );
-    for (const [x, y] of [
-      [station.x, station.y],
-      [station.x + station.w, station.y],
-      [station.x, station.y + station.h],
-      [station.x + station.w, station.y + station.h],
-    ])
-      push(actorDepth(city, { x, y }), 1, () =>
-        drawGasPillar(ctx, x, y, toX, toY, zoom),
-      );
-    push(buildingDepth(city, station, depthActors), 1, () =>
-      drawGasCanopy(ctx, station, toX, toY, zoom),
-    );
-  }
-  // машины не рисуем, когда игрок внутри здания (снаружи скрыты стенами)
-  if (!inside)
-    city.cars.forEach((car, i) => {
-      const cd = carDims(car);
-      if (!vis(car.x + cd.w / 2, car.y + cd.h / 2, 130, 100)) return;
-      push(carDepth(city, car, depthActors), 1, () =>
-        drawCar(ctx, car, i, toX, toY, zoom),
-      );
-    });
-  player._insideB = inside;
-  for (const z of zombies) {
-    if (z.dead) continue;
-    // зомби другого этажа не рисуем (игрок upstairs/downstairs)
-    if ((z.level || 0) !== (player.level || 0)) continue;
-    if (!vis(z.x, z.y, 40, 55)) continue;
-    z._insideB = inside || buildingAtPoint(city, z.x, z.y);
-    // актёр внутри чужого/закрытого здания при игроке снаружи не виден
-    if (z._insideB && z._insideB !== inside) {
-      R.interiorSkipped++;
-      continue;
-    }
-    push(
-      actorDepth(city, z),
-      2,
-      () => {
-        drawActor(ctx, z, SPR, toX, toY, zoom, false, null, null, R.gait);
-        if (z.burnT > 0)
-          R.drawCalls += drawBurningActor(ctx, z, toX, toY, zoom, now);
-      },
-      z.x + z.y,
-    );
-  }
-  if (!inCar)
-    push(
-      actorDepth(city, player),
-      2,
-      () => {
-        drawActor(ctx, player, SPR, toX, toY, zoom, true, combat, aim, R.gait);
-        R.drawCalls += drawStealthNoise(ctx, player, toX, toY, zoom);
-      },
-      player.x + player.y,
-    );
+  collectGroundProps({
+    ctx,
+    SPR,
+    city,
+    vis,
+    push,
+    R,
+    loot,
+    highlight,
+    questSearchIds,
+    now,
+    depthActors,
+    toX,
+    toY,
+    zoom,
+  });
+  collectActors({
+    ctx,
+    SPR,
+    city,
+    inside,
+    vis,
+    push,
+    depthActors,
+    zombies,
+    player,
+    R,
+    inCar,
+    combat,
+    aim,
+    now,
+    npcs,
+    questNpcId,
+    interactionTarget,
+    toX,
+    toY,
+    zoom,
+  });
 
-  // NPC (спрайт выжившего + подпись вблизи); actorDepth — чтобы стоящий
-  // перед южной стеной не оказывался за фасадом
-  if (npcs)
-    for (const n of npcs) {
-      if (n.hidden || !vis(n.x, n.y, 45, 60)) continue;
-      const nb = inside || buildingAtPoint(city, n.x, n.y);
-      // внутри здания при игроке снаружи NPC не рисуем (голос за дверью — да,
-      // силуэт сквозь стену — нет); E у двери работает по координатам
-      if (nb && nb !== inside) {
-        R.interiorSkipped++;
-        n._drawn = false;
-        continue;
-      }
-      push(actorDepth(city, n), 2, () => {
-        n._drawn = true;
-        const p = w2s(n.x, n.y);
-        ctx.fillStyle = "rgba(16,20,26,0.35)";
-        ctx.beginPath();
-        ctx.ellipse(toX(p.x), toY(p.y), 14 * zoom, 6 * zoom, 0, 0, 7);
-        ctx.fill();
-        const spriteKey =
-          n.sprite === "survivor" ? "survivor" : `npc_${n.sprite || n.id}`;
-        const img = SPRTEX[spriteKey] || SPRTEX.survivor;
-        if (img) {
-          const h = 78 * zoom,
-            w = h * (img.width / img.height);
-          ctx.save();
-          ctx.translate(toX(p.x), toY(p.y));
-          if ((n.face || 1) < 0) ctx.scale(-1, 1);
-          GAITS.standstep(ctx, img, w, h, zoom, n.walkPh || 0, n.moving, null);
-          ctx.restore();
-        }
-        if (n.swingT > 0)
-          R.drawCalls += drawMeleeSwing(ctx, n, n, toX, toY, zoom);
-        if (n.hurtT > 0) {
-          ctx.strokeStyle = `rgba(224,67,56,${n.hurtT / 0.3})`;
-          ctx.lineWidth = 2 * zoom;
-          ctx.beginPath();
-          ctx.ellipse(toX(p.x), toY(p.y), 17 * zoom, 7 * zoom, 0, 0, 7);
-          ctx.stroke();
-          R.drawCalls++;
-        }
-        if (Math.hypot(player.x - n.x, player.y - n.y) < 6) {
-          ctx.font = `${11 * zoom}px monospace`;
-          ctx.textAlign = "center";
-          // имя не дублируем, если над NPC уже висит квестовая подпись
-          if (n.id !== questNpcId) {
-            ctx.fillStyle = "#0a0c09";
-            ctx.fillText(n.name, toX(p.x) + 1, toY(p.y) - 84 * zoom + 1);
-            ctx.fillStyle = "#a6e83c";
-            ctx.fillText(n.name, toX(p.x), toY(p.y) - 84 * zoom);
-          }
-          if (
-            interactionTarget?.kind === "npc" &&
-            interactionTarget.value === n
-          ) {
-            ctx.fillStyle = "#9a9478";
-            ctx.fillText("E — говорить", toX(p.x), toY(p.y) - 70 * zoom);
-          }
-          ctx.textAlign = "left";
-        }
-        R.drawCalls += 2;
-      });
-    }
+  collectCamps({
+    ctx,
+    city,
+    vis,
+    push,
+    R,
+    camps,
+    npcs,
+    survivors,
+    interactions,
+    interactionTarget,
+    questTarget,
+    player,
+    playerDepth,
+    inside,
+    story,
+    siege,
+    base,
+    now,
+    toX,
+    toY,
+    zoom,
+  });
 
-  // лагеря выживших: палатки, ящики, костёр и NPC
-  if (camps)
-    for (const c of camps) {
-      if (!vis(c.x, c.y, 170, 150)) continue;
-      for (const [ox, oy, col] of [
-        [-3.2, -2.2, "#5a6248"],
-        [2.6, -3.0, "#6a6252"],
-      ]) {
-        const tx = c.x + ox,
-          ty = c.y + oy;
-        push(
-          actorDepth(city, { x: tx, y: ty, r: 1 }),
-          1,
-          () => drawTent(ctx, tx, ty, col, toX, toY, zoom),
-          tx + ty,
-        );
-      }
-      for (const [ox, oy] of [
-        [-2.2, 2.0],
-        [3.0, 1.6],
-      ]) {
-        const tx = c.x + ox,
-          ty = c.y + oy;
-        push(
-          actorDepth(city, { x: tx, y: ty, r: 0.5 }),
-          1,
-          () => drawCrate(ctx, tx, ty, toX, toY, zoom),
-          tx + ty,
-        );
-      }
-      push(c.x + c.y, 1, () => drawFire(ctx, c.x, c.y, toX, toY, zoom, now));
-      const def = campDef(c);
-      if (!npcs?.some((n) => n.camp === c.id && !n.hidden))
-        push(
-          actorDepth(city, { x: c.x + 1, y: c.y + 1, r: 0.35 }),
-          2,
-          () => drawCampNpc(ctx, c, def, player, toX, toY, zoom),
-          c.x + c.y + 2,
-        );
-      for (const [i, key] of ["resident_man", "resident_woman"].entries()) {
-        const pos = { x: c.x - 0.8 + i * 3.8, y: c.y + 0.2, r: 0.35 };
-        if (!vis(pos.x, pos.y, 50, 65)) continue;
-        push(
-          actorDepth(city, pos),
-          2,
-          () => drawCampResident(ctx, pos, key, toX, toY, zoom),
-          pos.x + pos.y,
-        );
-      }
-      // спасённые без NPC-двойника: именованный спрайт на слоте лагеря;
-      // с двойником (Нина, Павел) рисует только npcs-проход
-      for (const id of c.rescued || []) {
-        const s = survivors?.find((k) => k.id === id);
-        if (!s || s.hidden || s.state !== "rescued") continue;
-        if (npcs?.some((n) => n.id === id && !n.hidden)) continue;
-        if (!vis(s.x, s.y, 50, 65)) continue;
-        push(
-          actorDepth(city, s),
-          2,
-          () => drawSurvivor(ctx, s, player, toX, toY, zoom, R),
-          s.x + s.y,
-        );
-      }
-    }
+  drawDepthItems({
+    ctx,
+    SPR,
+    R,
+    city,
+    vis,
+    push,
+    combat,
+    zombies,
+    levelFx,
+    W,
+    H,
+    items,
+    showSolids,
+    night,
+    L,
+    player,
+    inside,
+    camps,
+    aim,
+    car,
+    ashP,
+    zoom,
+    toX,
+    toY,
+    meleeStyle,
+  });
+  drawOverlayPass({
+    ctx,
+    R,
+    combat,
+    W,
+    H,
+    windowNear,
+    inCar,
+    inside,
+    toX,
+    toY,
+    zoom,
+    stairsNear,
+    player,
+    search,
+    lootNearest,
+    interactionTarget,
+    uiOpen,
+    questTarget,
+    highlight,
+    now,
+    questSearchIds,
+    loot,
+    questLootId,
+    comic,
+  });
+  return inside;
+}
 
-  if (survivors)
-    for (const survivor of survivors) {
-      // rescued рисует лагерь или NPC-двойник — здесь только живые роли
-      if (
-        survivor.hidden ||
-        survivor.state === "rescued" ||
-        !vis(survivor.x, survivor.y, 50, 65)
-      )
-        continue;
-      const sb = inside || buildingAtPoint(city, survivor.x, survivor.y);
-      if (sb && sb !== inside) {
-        R.interiorSkipped++;
-        continue;
-      }
-      push(
-        actorDepth(city, survivor),
-        2,
-        () => drawSurvivor(ctx, survivor, player, toX, toY, zoom, R),
-        survivor.x + survivor.y,
-      );
-    }
-  if (interactions)
-    for (const object of interactions.objects) {
-      if (
-        !object.visible ||
-        object.kind === "door" ||
-        !vis(object.x, object.y, 55, 55)
-      )
-        continue;
-      push(
-        object.x + object.y + (object.depthBias || 0),
-        1,
-        () =>
-          drawStoryObject(
-            ctx,
-            object,
-            interactionTarget?.kind === "object" &&
-              interactionTarget.value === object,
-            toX,
-            toY,
-            zoom,
-          ),
-        object.x + object.y,
-      );
-    }
-  // заваленные сюжетные двери: полотно с досками, пока замок не снят
-  for (const lock of city.storyLocks || []) {
-    const object = interactions?.objects.find((o) => o.id === lock.id);
-    if (object?.unlocked) continue;
-    const b = city.buildings.find((k) => k.id === lock.buildingId);
-    if (!b) continue;
-    const interior = lock.y1 < b.h;
-    if (interior && inside !== b) continue;
-    const wx = b.x + (lock.x1 + lock.x2) / 2;
-    let wy = b.y + (lock.y1 + lock.y2) / 2;
-    if (interior) {
-      const it = getInterior(null, b);
-      const walls = [it.corrA, it.corrB].filter(Number.isFinite);
-      if (walls.length)
-        wy =
-          b.y +
-          walls.reduce((a, c) =>
-            Math.abs(c + b.y - wy) < Math.abs(a + b.y - wy) ? c : a,
-          );
-    }
-    if (!vis(wx, wy, 55, 55)) continue;
-    const img = SPRTEX.base_door_barricade || SPRTEX.door_entry;
-    if (!img) continue;
-    const highlighted =
-      !!object &&
-      !object.unlocked &&
-      ((questTarget?.door && questTarget.id === lock.id) ||
-        Math.hypot(player.x - wx, player.y - wy) < 2.2);
-    const depth = interior
-      ? wx + wy + 0.02
-      : exteriorDoorDepth(b, player, playerDepth);
-    push(
-      depth,
-      1,
-      () =>
-        drawStoryDoor(
-          ctx,
-          img,
-          wx,
-          wy,
-          toX,
-          toY,
-          zoom,
-          highlighted,
-          now,
-          R,
-          interactionTarget?.kind === "object" &&
-            interactionTarget.value === object
-            ? object.name
-            : null,
-        ),
-      interior ? wx + wy : b.x + b.w + b.y + b.h + 0.02,
-    );
-  }
-  if (siege?.gate && (siege.active || story?.projects.includes("gate"))) {
-    const gate = siege.gate;
-    // ворота — одна широкая баррикада поперёк проезда (ось X → зеркало)
-    push(gate.x + 1.5 + gate.y, 1, () =>
-      drawGroundSprite(
-        ctx,
-        SPRTEX.barricade_gate,
-        gate.x + 1.5,
-        gate.y,
-        110,
-        zoom,
-        toX,
-        toY,
-        true,
-      ),
-    );
-    if (siege.active) {
-      const p = w2s(gate.x + 1.5, gate.y);
-      ctx.fillStyle = "#171a14";
-      ctx.fillRect(toX(p.x) - 35, toY(p.y) - 40, 70, 7);
-      ctx.fillStyle =
-        siege.gateHp < siege.gateMaxHp * 0.3 ? "#c05a4a" : "#7ac06a";
-      ctx.fillRect(
-        toX(p.x) - 34,
-        toY(p.y) - 39,
-        68 * (siege.gateHp / siege.gateMaxHp),
-        5,
-      );
-      if (siege.phase === "respite") {
-        ctx.fillStyle = "#ffd76a";
-        ctx.textAlign = "center";
-        ctx.fillText(
-          `Волна ${siege.wave + 1} через ${Math.ceil(siege.timer)} с`,
-          toX(p.x),
-          toY(p.y) - 50,
-        );
-      }
-    }
-  }
-
-  // база вне здания — только совместимость со старым состоянием до синхронизации
-  if (
-    base &&
-    base.founded &&
-    !base.buildingId &&
-    vis(base.x, base.y, 220, 180)
-  ) {
-    const bx = base.x,
-      by = base.y;
-    push(bx + by, 1, () => drawFlag(ctx, bx, by, toX, toY, zoom), bx + by);
-    const nBar = base.structures.filter((id) => id === "barricade").length;
-    for (let i = 0; i < nBar * 3; i++) {
-      const a = (i / (nBar * 3)) * Math.PI * 2;
-      const tx = bx + Math.cos(a) * 5,
-        ty = by + Math.sin(a) * 5;
-      const flip = Math.abs(Math.sin(a)) > Math.abs(Math.cos(a));
-      push(
-        actorDepth(city, { x: tx, y: ty, r: 0.5 }),
-        1,
-        () => drawBarricade(ctx, tx, ty, flip, toX, toY, zoom),
-        tx + ty,
-      );
-    }
-    const nHouse = base.structures.filter((id) => id === "housing").length;
-    for (let i = 0; i < nHouse; i++) {
-      const tx = bx - 3 + i * 3,
-        ty = by - 3;
-      push(
-        actorDepth(city, { x: tx, y: ty, r: 1 }),
-        1,
-        () => drawTent(ctx, tx, ty, "#5a6248", toX, toY, zoom),
-        tx + ty,
-      );
-    }
-    const nGarden = base.structures.filter((id) => id === "garden").length;
-    for (let i = 0; i < nGarden; i++) {
-      const tx = bx + 3,
-        ty = by - 2 + i * 2;
-      push(
-        tx + ty,
-        0.5,
-        () => drawGarden(ctx, tx, ty, toX, toY, zoom),
-        tx + ty,
-      );
-    }
-    if (base.structures.includes("storage"))
-      push(
-        actorDepth(city, { x: bx + 2, y: by + 2, r: 0.5 }),
-        1,
-        () => drawCrate(ctx, bx + 2, by + 2, toX, toY, zoom),
-        bx + by + 4,
-      );
-    for (let i = 0; i < base.residents; i++) {
-      const tx = bx + 1 + i * 1.5,
-        ty = by + 1;
-      push(
-        actorDepth(city, { x: tx, y: ty, r: 0.35 }),
-        2,
-        () =>
-          drawCampNpc(
-            ctx,
-            { x: tx - 1, y: ty - 1 },
-            { npc: { name: "Житель" } },
-            player,
-            toX,
-            toY,
-            zoom,
-          ),
-        tx + ty,
-      );
-    }
-  }
-
-  if (base?.founded && base.buildingId) {
-    const building = city.buildings.find((b) => b.id === base.buildingId);
-    if (building) {
-      const gardens = base.structures.filter((id) => id === "garden").length;
-      for (let i = 0; i < gardens; i++) {
-        const x = building.x + building.doorU + 1.8 + i * 1.4;
-        const y = building.y + building.h + 1.3;
-        push(x + y, 0.5, () => drawGarden(ctx, x, y, toX, toY, zoom), x + y);
-      }
-      if (inside === building)
-        for (let i = 0; i < base.residents; i++) {
-          const pos = {
-            x: building.x + building.w / 2 - 0.8 + (i % 3) * 1.1,
-            y: building.y + building.h / 2 + Math.floor(i / 3) * 1.1,
-            r: 0.35,
-          };
-          push(
-            actorDepth(city, pos),
-            2,
-            () =>
-              drawCampResident(
-                ctx,
-                pos,
-                i % 2 ? "resident_woman" : "resident_man",
-                toX,
-                toY,
-                zoom,
-              ),
-            pos.x + pos.y,
-          );
-        }
-    }
-  }
-
+// Снаряды/искры + сортировка и отрисовка depth-прохода, ночь/пепел/виньетка/
+// полоса Матки/прицел (этап 93). Завершает высокий слой перед оверлеями.
+function drawDepthItems({
+  ctx,
+  SPR,
+  R,
+  city,
+  vis,
+  push,
+  combat,
+  zombies,
+  levelFx,
+  W,
+  H,
+  items,
+  showSolids,
+  night,
+  L,
+  player,
+  inside,
+  camps,
+  aim,
+  car,
+  ashP,
+  zoom,
+  toX,
+  toY,
+  meleeStyle,
+}) {
   // трупы и стрелы в полёте
   if (combat) {
     for (const c of combat.corpses) {
@@ -1487,33 +1706,6 @@ export function renderWorld({
         meleeStyle,
       );
   }
-  drawOverlayPass({
-    ctx,
-    R,
-    combat,
-    W,
-    H,
-    windowNear,
-    inCar,
-    inside,
-    toX,
-    toY,
-    zoom,
-    stairsNear,
-    player,
-    search,
-    lootNearest,
-    interactionTarget,
-    uiOpen,
-    questTarget,
-    highlight,
-    now,
-    questSearchIds,
-    loot,
-    questLootId,
-    comic,
-  });
-  return inside;
 }
 
 // Оверлей-проход (этап 93): подсказки действий, маркеры целей, комикс,
