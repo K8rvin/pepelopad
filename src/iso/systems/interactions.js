@@ -1,8 +1,13 @@
 import { createStoryObjects } from "../world/storyLocations.js";
 import { addItem, countItem, removeItem } from "./inventory.js";
 import { applyStoryEffects, conditionMatches } from "./story.js";
-import { openTrunk } from "./vehicles.js";
+import { openTrunk, nearestCar } from "./vehicles.js";
 import { DOCUMENTS } from "../data/documents.js";
+import { w2s } from "../core/geo.js";
+import { screenToWorld } from "./combat.js";
+import { getInterior } from "../world/interiors.js";
+import { campNear } from "./camps.js";
+import { containerItems } from "./loot.js";
 
 function copyInventory(inv) {
   return { ...inv, slots: inv.slots.map((s) => (s ? { ...s } : null)) };
@@ -190,4 +195,143 @@ export function performInteraction(interactions, object, ctx) {
     output.commands.push({ type: "readDocument", id: object.id });
   output.ok = true;
   return output;
+}
+
+// Единичный вектор взгляда: от курсора (если активен) или от направления
+// персонажа. Перенесено из main.js (этап 90) без изменения поведения.
+export function lookVectorFrom(ctx) {
+  const { mouse, cam, W, H, zoom, player } = ctx;
+  if (mouse.active) {
+    const camS = w2s(cam.x, cam.y);
+    const a = screenToWorld(mouse.x, mouse.y, camS, W, H, zoom);
+    const dx = a.x - player.x,
+      dy = a.y - player.y;
+    const n = Math.hypot(dx, dy) || 1;
+    return { x: dx / n, y: dy / n };
+  }
+  const v = {
+    right: [1, -1],
+    left: [-1, 1],
+    down: [1, 1],
+    up: [-1, -1],
+  }[player.dir || "right"];
+  return { x: v[0] * Math.SQRT1_2, y: v[1] * Math.SQRT1_2 };
+}
+
+// Сбор кандидатов взаимодействия и выбор цели (взгляд/курсор/гистерезис).
+// ctx: player, cam, W, H, zoom, mouse, city, loot, mods, veh, npcs, survivors,
+// camps, interactions, frameState, campaign. Перенесено из main.js (этап 90).
+export function collectInteractionTarget(ctx, nearC) {
+  const {
+    player,
+    cam,
+    W,
+    H,
+    zoom,
+    mouse,
+    city,
+    loot,
+    mods,
+    veh,
+    npcs,
+    survivors,
+    camps,
+    interactions,
+    frameState,
+    campaign,
+  } = ctx;
+  const candidates = [];
+  const add = (kind, value, key = `${kind}:${value.id}`) => {
+    const height =
+      kind === "npc" || kind === "survivor"
+        ? 1
+        : kind === "loot" || kind === "window"
+          ? 0.5
+          : kind === "object" && value.kind === "radio"
+            ? value.spriteHeight || 0.55
+            : kind === "object" && value.kind === "door"
+              ? 1
+              : 0;
+    const point = w2s(value.x, value.y, height);
+    const camS = w2s(cam.x, cam.y);
+    const screenDistance = mouse.active
+      ? Math.hypot(
+          (point.x - camS.x) * zoom + W / 2 - mouse.x,
+          (point.y - camS.y) * zoom + H / 2 - mouse.y,
+        )
+      : null;
+    candidates.push({
+      kind,
+      value,
+      key,
+      x: value.x,
+      y: value.y,
+      screenDistance,
+    });
+  };
+  for (const object of interactions.objects)
+    if (
+      object.action !== "none" &&
+      objectAvailable(object, campaign.context()) &&
+      Math.hypot(object.x - player.x, object.y - player.y) < 2.1
+    )
+      add("object", object);
+  for (const npc of npcs)
+    if (!npc.hidden && Math.hypot(npc.x - player.x, npc.y - player.y) < 2.2)
+      add("npc", npc);
+  if (!nearC)
+    for (const survivor of survivors)
+      if (
+        !survivor.hidden &&
+        survivor.state === "stranded" &&
+        Math.hypot(survivor.x - player.x, survivor.y - player.y) < 2.2
+      )
+        add("survivor", survivor);
+  if (nearC) {
+    const contents = loot.opened.has(nearC.id)
+      ? loot.opened.get(nearC.id)
+      : containerItems(nearC, mods.lootBonus);
+    if (contents.some((s) => s)) add("loot", nearC, `loot:${nearC.id}`);
+  }
+  if (!veh.inCar) {
+    const car =
+      nearestCar(city, player.x, player.y, 3, (item) => !item.wreck) ||
+      nearestCar(city, player.x, player.y, 3);
+    if (car) add("car", car, `car:${car.vid}`);
+  }
+  const ib = frameState.insideB;
+  const stairs = ib && getInterior(city, ib).stairs;
+  if (stairs) {
+    const value = {
+      id: ib.id,
+      x: ib.x + stairs.x + stairs.w / 2,
+      y: ib.y + stairs.y + stairs.h / 2,
+      building: ib,
+    };
+    if (Math.hypot(player.x - value.x, player.y - value.y) < 2.2)
+      add("stairs", value, `stairs:${ib.id}`);
+  }
+  const window = frameState.windowNear;
+  if (window?.broken)
+    add(
+      "window",
+      { ...window, id: `${window.bid}:${window.key}` },
+      `window:${window.bid}:${window.key}`,
+    );
+  if (!candidates.length && !veh.inCar) {
+    const camp = campNear(camps, player.x, player.y);
+    if (camp) add("camp", camp);
+  }
+  frameState.interaction = chooseInteraction(
+    candidates,
+    player.x,
+    player.y,
+    lookVectorFrom(ctx),
+    frameState.interaction?.key,
+  );
+  interactions.nearest =
+    frameState.interaction?.kind === "object"
+      ? frameState.interaction.value
+      : null;
+  return frameState.interaction;
 }

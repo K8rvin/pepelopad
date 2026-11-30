@@ -1439,9 +1439,11 @@ NPC сейчас пассивны: зомби атакуют спутников,
 
 #### 90. Таргетинг взаимодействий — в interactions.js
 
-- [ ] `updateInteractionTarget`/`lookVector`/`frameState` переезжают к владельцу `systems/interactions.js`; сбор кандидатов — чистая функция с unit-тестами (приоритеты, гистерезис 0,12, сектор курсора, экранная высота).
+- [x] `updateInteractionTarget`/`lookVector`/`frameState` переезжают к владельцу `systems/interactions.js`; сбор кандидатов — чистая функция с unit-тестами (приоритеты, гистерезис 0,12, сектор курсора, экранная высота).
 
 Критерий: `isoLook` + `cityInteractionTargeting` зелёные; main.js −~150 строк.
+
+Итог этапа (30.11.2026): `lookVectorFrom` и `collectInteractionTarget` перенесены в `systems/interactions.js` (владелец `chooseInteraction`/`nearestInteraction`); main собирает ctx на каждый вызов (W/H/zoom/mods изменяемые) и сохраняет тонкие обёртки `lookVector`/`updateInteractionTarget` для input и тика. +8 unit `isoTargeting`: взгляд с курсором и без, объекты/NPC/обыск/машины/разбитые окна, гистерезис 0,12. main.js 1610 → 1520 (−90; обёртки и targetingCtx вернули ~30 строк). 333 unit / 63 e2e зелёные; format/build/git diff --check зелёные.
 
 #### 91. Игровой цикл
 
