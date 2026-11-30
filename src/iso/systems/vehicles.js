@@ -203,7 +203,8 @@ export function updateVehicle(
     if (Math.abs(z.x - cx) + Math.abs(z.y - cy) > 6) continue;
     const d = Math.hypot(z.x - cx, z.y - cy);
     if (d < 2.2 && Math.abs(car.v) > 3) {
-      z.hp = (z.hp ?? 70) - Math.abs(car.v) * 9 * (mods?.ramK ?? 1);
+      z.hp =
+        (z.hp ?? ZTYPES.walker.hp) - Math.abs(car.v) * 9 * (mods?.ramK ?? 1);
       combat.blood.push({ x: z.x, y: z.y, r: 1, t: 0 });
       if (z.hp <= 0) {
         z.dead = true;

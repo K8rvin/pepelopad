@@ -4,6 +4,7 @@
 // Молотов: бросок по дуге, разрыв о препятствия и огненная зона с уроном по тикам.
 // Зомби: кусают в контакте с кулдауном; урон игроку, спутникам и NPC; кровь; смерть.
 import { mulberry32 } from "../core/rng.js";
+import { TW, TH, ZH } from "../core/geo.js";
 import { countItem, removeItem } from "./inventory.js";
 import { ZTYPES } from "../data/zombies.js";
 import { solidInteriorAt } from "../world/interiors.js";
@@ -51,22 +52,21 @@ export const FLIGHT_H = 0.9; // высота полёта стрелы, м (и �
 const BOW_CHARGE_TIME = 0.8;
 const ARROW_SPEED = 35; // м/с
 const ARROW_RANGE = 26; // м
-const ZOMBIE_HP = 70;
 const ZOMBIE_ATTACK_CD = 1.2;
 
 // цель в мировых координатах от мыши: инверсия на высоте полёта стрелы,
 // а не на земле — иначе прицел в тело зомби систематически уводит стрелу вверх.
 export function screenToWorld(mx, my, camS, W, H, zoom) {
   const sx = (mx - W / 2) / zoom + camS.x;
-  const sy = (my - H / 2) / zoom + camS.y + FLIGHT_H * 32;
-  return { x: sx / 64 + sy / 32, y: sy / 32 - sx / 64 };
+  const sy = (my - H / 2) / zoom + camS.y + FLIGHT_H * ZH;
+  return { x: sx / TW + sy / TH, y: sy / TH - sx / TW };
 }
 
 // земля под курсором: точка броска не смещена на высоту тела, как прицел лука
 export function screenToGround(mx, my, camS, W, H, zoom) {
   const sx = (mx - W / 2) / zoom + camS.x;
   const sy = (my - H / 2) / zoom + camS.y;
-  return { x: sx / 64 + sy / 32, y: sy / 32 - sx / 64 };
+  return { x: sx / TW + sy / TH, y: sy / TH - sx / TW };
 }
 
 export function updateCombat(
@@ -121,12 +121,12 @@ export function updateCombat(
         if (z.dead) continue;
         if ((z.level || 0) !== level) continue;
         const zs = ZTYPES[z.type || "walker"].scale;
-        const zx = (z.x - z.y) * 32,
-          zy = (z.x + z.y) * 16;
-        const ax = (a.x - a.y) * 32,
-          ay = (a.x + a.y) * 16 - FLIGHT_H * 32;
-        const bx = (nx - ny) * 32,
-          by = (nx + ny) * 16 - FLIGHT_H * 32;
+        const zx = (z.x - z.y) * (TW / 2),
+          zy = (z.x + z.y) * (TH / 2);
+        const ax = (a.x - a.y) * (TW / 2),
+          ay = (a.x + a.y) * (TH / 2) - FLIGHT_H * ZH;
+        const bx = (nx - ny) * (TW / 2),
+          by = (nx + ny) * (TH / 2) - FLIGHT_H * ZH;
         if (
           segHitsRect(
             ax,
@@ -161,12 +161,12 @@ export function updateCombat(
       }
       if (a.alive)
         for (const target of city.trainingTargets || []) {
-          const zx = (target.x - target.y) * 32;
-          const zy = (target.x + target.y) * 16;
-          const ax = (a.x - a.y) * 32;
-          const ay = (a.x + a.y) * 16 - FLIGHT_H * 32;
-          const bx = (nx - ny) * 32;
-          const by = (nx + ny) * 16 - FLIGHT_H * 32;
+          const zx = (target.x - target.y) * (TW / 2);
+          const zy = (target.x + target.y) * (TH / 2);
+          const ax = (a.x - a.y) * (TW / 2);
+          const ay = (a.x + a.y) * (TH / 2) - FLIGHT_H * ZH;
+          const bx = (nx - ny) * (TW / 2);
+          const by = (nx + ny) * (TH / 2) - FLIGHT_H * ZH;
           if (!segHitsRect(ax, ay, bx, by, zx - 18, zy - 72, zx + 18, zy))
             continue;
           a.alive = false;
@@ -368,7 +368,7 @@ function killZombie(C, z, source, withBlood = true) {
 }
 
 function hurtZombie(C, z, dmg, arrow) {
-  z.hp = (z.hp ?? ZOMBIE_HP) - dmg;
+  z.hp = (z.hp ?? ZTYPES.walker.hp) - dmg;
   z.hurtT = 0.3; // кадр получения урона
   // отброс по направлению стрелы (громилы и Матка почти не сдвигаются)
   const knock = 0.35 * ZTYPES[z.type || "walker"].knock;
@@ -447,7 +447,7 @@ export function throwMolotov(C, player, aim, inv, city) {
 
 function hurtZombieFire(C, z, dmg) {
   if (z.dead) return;
-  z.hp = (z.hp ?? ZOMBIE_HP) - dmg;
+  z.hp = (z.hp ?? ZTYPES.walker.hp) - dmg;
   z.hurtT = 0.3;
   z.burnT = 0.8;
   if (z.hp <= 0) killZombie(C, z, "fire", false);
@@ -596,7 +596,7 @@ export function hitZombieMelee(
   const dx = z.x - attacker.x,
     dy = z.y - attacker.y;
   const d = Math.hypot(dx, dy);
-  z.hp = (z.hp ?? ZOMBIE_HP) - damage;
+  z.hp = (z.hp ?? ZTYPES.walker.hp) - damage;
   z.hurtT = 0.3;
   const knock = weapon.knock * ZTYPES[z.type || "walker"].knock;
   z.x += (dx / Math.max(d, 0.01)) * knock;

@@ -1419,10 +1419,12 @@ NPC сейчас пассивны: зомби атакуют спутников,
 
 #### 88. Единые константы проекции и баланса
 
-- [ ] `combat.js` `screenToWorld`/`screenToGround`/хит-тесты используют `TW/TH/ZH` из `core/geo.js`; числовые тесты инверсии проекции.
-- [ ] `ZOMBIE_HP` и таран `?? 70` в `vehicles.js` → `ZTYPES.walker.hp` из данных.
+- [x] `combat.js` `screenToWorld`/`screenToGround`/хит-тесты используют `TW/TH/ZH` из `core/geo.js`; числовые тесты инверсии проекции.
+- [x] `ZOMBIE_HP` и таран `?? 70` в `vehicles.js` → `ZTYPES.walker.hp` из данных.
 
 Критерий: чистый рефакторинг, числа совпадают до бита; `isoFeel`/`isoMelee`/`isoMolotov`/`isoCombatIndoor` зелёные.
+
+Итог этапа (30.11.2026): проекция в combat (инверсии и хит-тесты стрел по зомби/мишеням) выражена через TW/TH/ZH; fallback HP зомби в combat и таране vehicles берётся из `ZTYPES.walker.hp`. Новый `isoProjection` (3 теста): round-trip world→screen→world на зумах 1/2/3 для обеих инверсий, страж walker.hp = 70. Остаток того же класса дублей — `faceDir((dx-dy)*32, (dx+dy)*16, …)` в npcs/defense/survivors — не тронут (вне объёма этапа), кандидат на этап 94. 322 unit / 63 e2e зелёные; format/build/git diff --check зелёные. Блок A завершён.
 
 ### Блок B — структурный рефакторинг без изменения поведения
 
