@@ -272,6 +272,82 @@ function drawGroundPass({
     }
 }
 
+// Коллекция зданий в depth-проход (этап 93): внутри — стены/мебель отдельными
+// элементами, снаружи — спрайт с фейдом или massing-placeholder.
+function collectBuildings({
+  ctx,
+  city,
+  player,
+  inside,
+  vis,
+  push,
+  R,
+  loot,
+  depthActors,
+  toX,
+  toY,
+  zoom,
+}) {
+  for (const b of city.buildings) {
+    if (
+      !vis(
+        b.x + b.w / 2,
+        b.y + b.h / 2,
+        (b.w + b.h) * 16 + 60,
+        ((b.w + b.h) * 16 + b.floors * 96) / 2 + 60,
+      )
+    )
+      continue;
+    if (inside === b) {
+      // внутри: стены и мебель — ОТДЕЛЬНЫМИ сортированными элементами (не слот здания!)
+      const it = getInterior(null, b);
+      const segs = interiorSegments(b, it, city);
+      for (const s of segs) {
+        const d = Math.max(
+          b.x + s.x1 + (b.y + s.y1),
+          b.x + s.x2 + (b.y + s.y2),
+        );
+        push(d, 1, () => drawWallSeg(ctx, b, s, toX, toY, zoom, player));
+      }
+      for (const f of it.furniture || []) {
+        const d = b.x + f.x + f.w + (b.y + f.y + f.h) + (f.depthBias || 0);
+        push(d, 1.5, () =>
+          drawFurnItem(ctx, b, f, toX, toY, zoom, player, loot, it),
+        );
+      }
+    } else {
+      // снаружи: здание, прячущее игрока, плавно уходит в прозрачность
+      const target = occludesPlayer(b, player.x, player.y) ? 0.3 : 1;
+      let a = R.bFade.get(b.id);
+      if (a === undefined) a = 1;
+      a += (target - a) * 0.25;
+      if (Math.abs(a - target) < 0.02) a = target;
+      R.bFade.set(b.id, a);
+      const depth = buildingDepth(city, b, depthActors);
+      if (hasBuildingSprite(b))
+        push(depth, 1, () =>
+          drawBuilding(
+            ctx,
+            b,
+            toX,
+            toY,
+            zoom,
+            false,
+            player,
+            city.brokenWindows.get(b.id),
+            loot,
+            a,
+          ),
+        );
+      else {
+        // фасад ещё не запечён: коробка-placeholder, запечка в бюджете кадра
+        R.bldQueue.set(b.id, b);
+        push(depth, 1, () => drawBuildingMassing(ctx, b, toX, toY, a));
+      }
+    }
+  }
+}
+
 export function renderWorld({
   ctx,
   R,
@@ -388,64 +464,20 @@ export function renderWorld({
       actor.visible !== false &&
       vis(actor.x, actor.y, 100, 100),
   );
-  for (const b of city.buildings) {
-    if (
-      !vis(
-        b.x + b.w / 2,
-        b.y + b.h / 2,
-        (b.w + b.h) * 16 + 60,
-        ((b.w + b.h) * 16 + b.floors * 96) / 2 + 60,
-      )
-    )
-      continue;
-    if (inside === b) {
-      // внутри: стены и мебель — ОТДЕЛЬНЫМИ сортированными элементами (не слот здания!)
-      const it = getInterior(null, b);
-      const segs = interiorSegments(b, it, city);
-      for (const s of segs) {
-        const d = Math.max(
-          b.x + s.x1 + (b.y + s.y1),
-          b.x + s.x2 + (b.y + s.y2),
-        );
-        push(d, 1, () => drawWallSeg(ctx, b, s, toX, toY, zoom, player));
-      }
-      for (const f of it.furniture || []) {
-        const d = b.x + f.x + f.w + (b.y + f.y + f.h) + (f.depthBias || 0);
-        push(d, 1.5, () =>
-          drawFurnItem(ctx, b, f, toX, toY, zoom, player, loot, it),
-        );
-      }
-    } else {
-      // снаружи: здание, прячущее игрока, плавно уходит в прозрачность
-      const target = occludesPlayer(b, player.x, player.y) ? 0.3 : 1;
-      let a = R.bFade.get(b.id);
-      if (a === undefined) a = 1;
-      a += (target - a) * 0.25;
-      if (Math.abs(a - target) < 0.02) a = target;
-      R.bFade.set(b.id, a);
-      const depth = buildingDepth(city, b, depthActors);
-      if (hasBuildingSprite(b))
-        push(depth, 1, () =>
-          drawBuilding(
-            ctx,
-            b,
-            toX,
-            toY,
-            zoom,
-            false,
-            player,
-            city.brokenWindows.get(b.id),
-            loot,
-            a,
-          ),
-        );
-      else {
-        // фасад ещё не запечён: коробка-placeholder, запечка в бюджете кадра
-        R.bldQueue.set(b.id, b);
-        push(depth, 1, () => drawBuildingMassing(ctx, b, toX, toY, a));
-      }
-    }
-  }
+  collectBuildings({
+    ctx,
+    city,
+    player,
+    inside,
+    vis,
+    push,
+    R,
+    loot,
+    depthActors,
+    toX,
+    toY,
+    zoom,
+  });
   const streetEntries = [];
   for (const t of city.trees) {
     if (!vis(t.x, t.y, 70, 120)) continue;
