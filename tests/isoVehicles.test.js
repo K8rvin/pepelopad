@@ -341,3 +341,79 @@ describe("заправка: refuelCar с привязанными колбэка
     expect(refuelCar.length).toBe(3);
   });
 });
+
+describe("баланс уязвимости машин (этап 98)", () => {
+  const carAt = (over = {}) => ({
+    x: 50,
+    y: 50,
+    axis: "x",
+    heading: 0,
+    v: 0,
+    fuel: 40,
+    hp: 100,
+    wreck: false,
+    ...over,
+  });
+  const zAt = (x, y) => ({
+    x,
+    y,
+    hp: 70,
+    dead: false,
+    type: "walker",
+    alertT: 0,
+  });
+  const player = { x: 52.2, y: 50.9 };
+  const keys = {};
+
+  it("таран на скорости убивает зомби", () => {
+    const city = emptyCity();
+    const car = carAt({ v: 12 });
+    const z = zAt(52.2, 50.9);
+    city.zombies.push(z);
+    updateVehicle(city, car, keys, player, combatStub(), 0.05);
+    expect(z.dead).toBe(true);
+  });
+
+  it("таран на малой скорости отталкивает, но не убивает", () => {
+    const city = emptyCity();
+    const car = carAt({ v: 4 });
+    const z = zAt(52.2, 50.9);
+    city.zombies.push(z);
+    updateVehicle(city, car, keys, player, combatStub(), 0.05);
+    expect(z.dead).toBe(false);
+    expect(z.hp).toBe(70);
+    expect(z.alertT).toBeGreaterThan(0);
+    expect(z.x).not.toBe(52.2);
+  });
+
+  it("стоящую машину зомби грызут (урон hp/с)", () => {
+    const city = emptyCity();
+    const car = carAt({ v: 0 });
+    city.zombies.push(zAt(52.2, 50.9));
+    updateVehicle(city, car, keys, player, combatStub(), 1);
+    expect(car.hp).toBeLessThan(100);
+    expect(car.wreck).toBe(false);
+  });
+
+  it("шум двигателя привлекает зомби на расстоянии", () => {
+    const city = emptyCity();
+    const car = carAt({ v: 10 });
+    const z = zAt(60.2, 50.9); // 8 м от центра, вне тарана
+    city.zombies.push(z);
+    updateVehicle(city, car, keys, player, combatStub(), 0.05);
+    expect(z.alertT).toBeGreaterThan(0);
+    expect(z.dead).toBe(false);
+  });
+
+  it("остов выбрасывает игрока (onWreck), машина больше не укрытие", () => {
+    const city = emptyCity();
+    const car = carAt({ v: 0, hp: 2 });
+    city.zombies.push(zAt(52.2, 50.9));
+    let ejected = false;
+    updateVehicle(city, car, keys, player, combatStub(), 1, null, null, () => {
+      ejected = true;
+    });
+    expect(car.wreck).toBe(true);
+    expect(ejected).toBe(true);
+  });
+});

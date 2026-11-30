@@ -5,7 +5,7 @@ import { createAudio } from "./core/audio.js";
 import { attachInput, attachMouse, aimPointFrom } from "./core/input.js";
 import { createLoop } from "./loop.js";
 import { buildRenderPayload } from "./render/payload.js";
-import { initVehicles, updateVehicle } from "./systems/vehicles.js";
+import { initVehicles, updateVehicle, exitCar } from "./systems/vehicles.js";
 import { PITCH, GEN_VERSION } from "./world/cityGen.js";
 import { createCity, buildSolidIndex } from "./world/cityGen.js";
 import { loadAssets, SPRTEX } from "./render/assets.js";
@@ -1184,6 +1184,7 @@ export async function boot() {
     questEvent,
     skillXp,
     updateVehicle,
+    exitCar,
     updatePlayer,
     updateSurvival,
     campsNewDay,

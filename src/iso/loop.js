@@ -75,6 +75,7 @@ export function createLoop(deps) {
     questEvent,
     skillXp,
     updateVehicle,
+    exitCar,
     updatePlayer,
     updateSurvival,
     campsNewDay,
@@ -195,10 +196,20 @@ export function createLoop(deps) {
       !combat.dead;
     if (canMove) {
       if (veh.inCar)
-        updateVehicle(city, veh.inCar, keys, player, combat, dt, mods, (m) => {
-          skillXp("driving", m / 100);
-          stats.distance += m;
-        });
+        updateVehicle(
+          city,
+          veh.inCar,
+          keys,
+          player,
+          combat,
+          dt,
+          mods,
+          (m) => {
+            skillXp("driving", m / 100);
+            stats.distance += m;
+          },
+          () => exitCar(city, veh, player),
+        );
       else
         updatePlayer(city, player, keys, dt, mods, (m, run) => {
           skillXp("athletics", (m * (run ? 1.5 : 1)) / 40);

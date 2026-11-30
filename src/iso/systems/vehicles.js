@@ -11,14 +11,21 @@ import {
   CAR_LEN,
 } from "../world/cityGen.js";
 import { ZTYPES } from "../data/zombies.js";
-
-const ACCEL = 9; // м/с²
-const MAX_SPEED = 22; // ~80 км/ч
-const BRAKE = 16;
-const DRAG = 0.9;
-const STEER = 1.9; // рад/с на полном ходу
-const FUEL_PER_M = 0.008; // ~8 л/100 км
-const TANK = 40;
+import { clamp } from "../core/rng.js";
+import {
+  ACCEL,
+  MAX_SPEED,
+  BRAKE,
+  DRAG,
+  STEER,
+  FUEL_PER_M,
+  TANK,
+  RAM_KILL_SPEED,
+  RAM_PUSH_SPEED,
+  ENGINE_NOISE_BASE,
+  ENGINE_NOISE_K,
+  CAR_CHEW_DPS,
+} from "../data/vehicleParams.js";
 
 export function initVehicles(city) {
   city.cars.forEach((c, i) => {
@@ -94,6 +101,7 @@ export function updateVehicle(
   dt,
   mods = null,
   onDrive = null,
+  onWreck = null,
 ) {
   // газ/тормоз/руль (A — влево, D — вправо; при заднем ходу знак скорости сам
   // переворачивает отклик, как у настоящей машины)
@@ -197,14 +205,15 @@ export function updateVehicle(
     car.fuel = Math.max(0, car.fuel - meters * FUEL_PER_M * (mods?.fuelK ?? 1));
     onDrive?.(meters);
   }
-  // таран зомби
+  // таран зомби: убивает только на скорости; на малой — отталкивает (этап 98)
+  const speed = Math.abs(car.v);
   for (const z of city.zombies) {
     if (z.dead) continue;
     if (Math.abs(z.x - cx) + Math.abs(z.y - cy) > 6) continue;
     const d = Math.hypot(z.x - cx, z.y - cy);
-    if (d < 2.2 && Math.abs(car.v) > 3) {
-      z.hp =
-        (z.hp ?? ZTYPES.walker.hp) - Math.abs(car.v) * 9 * (mods?.ramK ?? 1);
+    if (d >= 2.2) continue;
+    if (speed > RAM_KILL_SPEED) {
+      z.hp = (z.hp ?? ZTYPES.walker.hp) - speed * 9 * (mods?.ramK ?? 1);
       combat.blood.push({ x: z.x, y: z.y, r: 1, t: 0 });
       if (z.hp <= 0) {
         z.dead = true;
@@ -223,12 +232,46 @@ export function updateVehicle(
       car.hp = Math.max(0, car.hp - 1.5);
       car.v *= 0.88;
       combat.shake = Math.max(combat.shake, 4);
+    } else if (speed > RAM_PUSH_SPEED) {
+      // отталкиваем зомби от курса, не убивая
+      const nx = (z.x - cx) / (d || 1),
+        ny = (z.y - cy) / (d || 1);
+      z.x = clamp(z.x + nx * 1.5, 1, city.SIZE - 1);
+      z.y = clamp(z.y + ny * 1.5, 1, city.SIZE - 1);
+      z.alertT = 6;
+      z.tx = cx;
+      z.ty = cy;
+      car.v *= 0.92;
     }
   }
-  // ресурс кончился — машина глохнет и становится остовом (чинится деталью)
+  // шум двигателя привлекает зомби (радиус от скорости), пульс раз в 0.4 с
+  car.noiseT = (car.noiseT || 0) - dt;
+  const ccx = car.x + hw,
+    ccy = car.y + hh;
+  if (speed > 0.5 && car.noiseT <= 0) {
+    car.noiseT = 0.4;
+    const nr = ENGINE_NOISE_BASE + speed * ENGINE_NOISE_K;
+    for (const z of city.zombies) {
+      if (!z.dead && Math.hypot(z.x - ccx, z.y - ccy) < nr) {
+        z.tx = ccx;
+        z.ty = ccy;
+        z.alertT = 6;
+        z.propagated = false;
+      }
+    }
+  }
+  // стоящую машину зомби грызут (этап 98): урон от каждого рядом, hp/с
+  if (speed < 1) {
+    let near = 0;
+    for (const z of city.zombies)
+      if (!z.dead && Math.hypot(z.x - ccx, z.y - ccy) < 2.5) near++;
+    if (near > 0) car.hp = Math.max(0, car.hp - near * CAR_CHEW_DPS * dt);
+  }
+  // ресурс кончился — остов; игрока выбрасывает (машина больше не укрытие)
   if (car.hp <= 0 && !car.wreck) {
     car.wreck = true;
     car.v = 0;
+    onWreck?.();
   }
   // игрок едет с машиной (в её центре)
   player.x = car.x + hw;
