@@ -117,69 +117,24 @@ export function bakeVignette(W, H) {
   return c;
 }
 
-export function renderWorld({
+// Земляной проход (этап 93): чанки с бюджетом запечки, кровь и обломки.
+// Плоский слой до высокого; вынесено из renderWorld без изменения поведения.
+function drawGroundPass({
   ctx,
   R,
   city,
-  player,
-  zombies,
   groundSet,
-  SPR,
   cam,
+  camS,
   zoom,
-  night,
-  L,
   W,
   H,
-  ashP,
   combat,
-  loot,
-  aim,
-  now,
-  lootNearest,
-  uiOpen,
-  questTarget,
-  sideQuestTarget,
-  inCar,
-  npcs,
-  survivors,
-  interactions,
-  interactionTarget,
-  story,
-  siege,
-  stairsNear,
-  windowNear,
-  search,
-  camps,
-  base,
-  levelFx,
-  comic,
-  questLootId,
-  questSearchIds,
-  questNpcId,
-  highlight,
-  car,
-  showSolids,
+  toX,
+  toY,
+  renderStart,
+  cameraJump,
 }) {
-  R.drawCalls = 0;
-  const renderStart = performance.now();
-  const cameraJump =
-    R.lastCamX !== undefined &&
-    Math.hypot(cam.x - R.lastCamX, cam.y - R.lastCamY) > CH * 2;
-  R.lastCamX = cam.x;
-  R.lastCamY = cam.y;
-  const shake = combat ? combat.shake : 0;
-  const camS = w2s(cam.x, cam.y);
-  if (shake > 0) {
-    camS.x += Math.sin(now * 47) * shake;
-    camS.y += Math.cos(now * 31) * shake;
-  }
-  const toX = (sx) => (sx - camS.x) * zoom + W / 2;
-  const toY = (sy) => (sy - camS.y) * zoom + H / 2;
-  ctx.fillStyle = PAL.dark;
-  ctx.fillRect(0, 0, W, H);
-  R.drawCalls++;
-
   // земля-чанки: сначала отсев по видимости, потом bake
   const nCh = Math.ceil(city.SIZE / CH);
   const cw = (CH * 64 + 4) * zoom,
@@ -315,6 +270,87 @@ export function renderWorld({
       ctx.globalAlpha = 1;
       R.drawCalls++;
     }
+}
+
+export function renderWorld({
+  ctx,
+  R,
+  city,
+  player,
+  zombies,
+  groundSet,
+  SPR,
+  cam,
+  zoom,
+  night,
+  L,
+  W,
+  H,
+  ashP,
+  combat,
+  loot,
+  aim,
+  now,
+  lootNearest,
+  uiOpen,
+  questTarget,
+  sideQuestTarget,
+  inCar,
+  npcs,
+  survivors,
+  interactions,
+  interactionTarget,
+  story,
+  siege,
+  stairsNear,
+  windowNear,
+  search,
+  camps,
+  base,
+  levelFx,
+  comic,
+  questLootId,
+  questSearchIds,
+  questNpcId,
+  highlight,
+  car,
+  showSolids,
+}) {
+  R.drawCalls = 0;
+  const renderStart = performance.now();
+  const cameraJump =
+    R.lastCamX !== undefined &&
+    Math.hypot(cam.x - R.lastCamX, cam.y - R.lastCamY) > CH * 2;
+  R.lastCamX = cam.x;
+  R.lastCamY = cam.y;
+  const shake = combat ? combat.shake : 0;
+  const camS = w2s(cam.x, cam.y);
+  if (shake > 0) {
+    camS.x += Math.sin(now * 47) * shake;
+    camS.y += Math.cos(now * 31) * shake;
+  }
+  const toX = (sx) => (sx - camS.x) * zoom + W / 2;
+  const toY = (sy) => (sy - camS.y) * zoom + H / 2;
+  ctx.fillStyle = PAL.dark;
+  ctx.fillRect(0, 0, W, H);
+  R.drawCalls++;
+
+  drawGroundPass({
+    ctx,
+    R,
+    city,
+    groundSet,
+    cam,
+    camS,
+    zoom,
+    W,
+    H,
+    combat,
+    toX,
+    toY,
+    renderStart,
+    cameraJump,
+  });
 
   // высокий слой
   const items = [];
@@ -1391,6 +1427,63 @@ export function renderWorld({
         meleeStyle,
       );
   }
+  drawOverlayPass({
+    ctx,
+    R,
+    combat,
+    W,
+    H,
+    windowNear,
+    inCar,
+    inside,
+    toX,
+    toY,
+    zoom,
+    stairsNear,
+    player,
+    search,
+    lootNearest,
+    interactionTarget,
+    uiOpen,
+    questTarget,
+    highlight,
+    now,
+    questSearchIds,
+    loot,
+    questLootId,
+    comic,
+  });
+  return inside;
+}
+
+// Оверлей-проход (этап 93): подсказки действий, маркеры целей, комикс,
+// вспышка урона и затемнение смерти. Поверх высокого слоя и ночи.
+function drawOverlayPass({
+  ctx,
+  R,
+  combat,
+  W,
+  H,
+  windowNear,
+  inCar,
+  inside,
+  toX,
+  toY,
+  zoom,
+  stairsNear,
+  player,
+  search,
+  lootNearest,
+  interactionTarget,
+  uiOpen,
+  questTarget,
+  highlight,
+  now,
+  questSearchIds,
+  loot,
+  questLootId,
+  comic,
+}) {
   // вспышка урона
   if (combat && combat.hurtFlash > 0) {
     ctx.fillStyle = `rgba(224,67,56,${0.28 * combat.hurtFlash})`;
@@ -1580,7 +1673,6 @@ export function renderWorld({
     ctx.fillRect(0, 0, W, H);
     R.drawCalls++;
   }
-  return inside;
 }
 
 // воткнутая стрела: остриё в точке попадания, оперение назад по курсу
