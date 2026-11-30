@@ -1,5 +1,9 @@
 import { solidInteriorAt } from "../world/interiors.js";
 
+// Окклюзия слуха (этап 96): стены глушат тихие звуки (шаг/присед). Громкие
+// звуки (спринт 9, будущий выстрел) проходят сквозь стены — порог громкости.
+export const WALL_LOUD_NOISE = 6;
+
 export function noiseProfile(player) {
   const crouched = !!player.crouched;
   const moving = !!player.moving;

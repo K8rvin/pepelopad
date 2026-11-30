@@ -5,7 +5,7 @@ import { clamp, mulberry32 } from "../core/rng.js";
 import { solidRectAt } from "../world/cityGen.js";
 import { buildingAtPoint, getInterior } from "../world/interiors.js";
 import { ZTYPES, ZOMBIE_CAP } from "../data/zombies.js";
-import { hasLineOfSight, noiseProfile } from "./stealth.js";
+import { hasLineOfSight, noiseProfile, WALL_LOUD_NOISE } from "./stealth.js";
 
 let rng = mulberry32(1);
 export function initActors(seed) {
@@ -228,7 +228,9 @@ export function updateZombies(
     const hearing =
       target === player &&
       (z.floor || 0) === (player.floor || 0) &&
-      dp < stealth.noiseRadius;
+      dp < stealth.noiseRadius &&
+      (stealth.noiseRadius >= WALL_LOUD_NOISE ||
+        hasLineOfSight(city, z, target));
     const seen =
       dp < chaseR * (target === player ? stealth.visionK : 1) &&
       hasLineOfSight(city, z, target);

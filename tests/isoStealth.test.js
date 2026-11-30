@@ -183,12 +183,30 @@ describe("края профиля шума и LOS (этап 85)", () => {
     expect(hasLineOfSight(city, player(35, 35), player(45, 45))).toBe(false);
   });
 
-  it("шум слышен сквозь стену (текущее поведение; этап 96 введёт окклюзию)", () => {
+  it("громкий спринт слышен сквозь стену (этап 96: громкость ≥ порога)", () => {
     const city = cityWithWall();
     const p = player(38, 45);
     p.moving = true;
-    p.sprinting = true; // радиус 9 м, зомби в 4 м за стеной
+    p.sprinting = true; // радиус 9 м ≥ WALL_LOUD_NOISE, зомби в 4 м за стеной
     const z = spawnZombie(city, 42, 45);
+    updateZombies(city, city.zombies, p, 0.1);
+    expect(z.alertT).toBeGreaterThan(0);
+  });
+
+  it("тихий шаг за стеной не слышен (этап 96: окклюзия слуха)", () => {
+    const city = cityWithWall();
+    const p = player(38, 45);
+    p.moving = true; // радиус 4 м, зомби в 3 м за стеной (dp < радиуса, LOS нет)
+    const z = spawnZombie(city, 41, 45);
+    updateZombies(city, city.zombies, p, 0.1);
+    expect(z.alertT).toBe(0);
+  });
+
+  it("тихий шаг в открытой слышен (LOS есть)", () => {
+    const city = cityWithWall();
+    const p = player(38, 45);
+    p.moving = true;
+    const z = spawnZombie(city, 38, 48); // 3 м, без стены между
     updateZombies(city, city.zombies, p, 0.1);
     expect(z.alertT).toBeGreaterThan(0);
   });
