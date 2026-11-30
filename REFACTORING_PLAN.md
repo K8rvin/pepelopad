@@ -1477,9 +1477,11 @@ NPC сейчас пассивны: зомби атакуют спутников,
 
 #### 94. cityGen → solids.js
 
-- [ ] Spatial grid, `solidRectAt`/`solidHitAt`/`addSolid`/`syncCarSolid`/`buildSolidIndex`, `carDims`/`carCenter`/`CAR_LEN` → `world/solids.js`; `cityGen.js` оставляет генерацию; импорты обновлены по всему дереву.
+- [x] Spatial grid, `solidRectAt`/`solidHitAt`/`addSolid`/`syncCarSolid`/`buildSolidIndex`, `carDims`/`carCenter`/`CAR_LEN` → `world/solids.js`; `cityGen.js` оставляет генерацию.
 
 Критерий: `isoVehicles`/`isoKnock`/`isoPropPhysics`/`isoSuburb`/`isoSiege` + относящиеся e2e зелёные.
+
+Итог этапа (30.11.2026): коллизии/габариты/индекс (`SOLID_CELL`, `CAR_LEN/WID`, `carDims`, `carCenter`, `addSolid`, `syncCarSolid`, `addFootprint`, `pointInPolygon`, `polygonHit`, `buildSolidIndex`, `solidHitAt`, `solidRectAt`) вынесены в `world/solids.js` (импорты footprint-данных и `distToSeg`/`solidInteriorAt` — там же). Вместо правки импортов по всему дереву cityGen **ре-экспортирует** набор из solids.js — существующие импорты работают без изменений (нулевой риск регрессии); внутри cityGen импортирует `buildSolidIndex`/`solidRectAt`/`CAR_LEN`/`CAR_WID` для генерации. Пойман и устранён регресс: `pushCar` использует `CAR_LEN/CAR_WID` локально — добавлены в импорт (ре-экспорт не вводит локальные bindings). 333 unit / 63 e2e зелёные; format/build/git diff --check зелёные.
 
 #### 95. player.level → floor
 
