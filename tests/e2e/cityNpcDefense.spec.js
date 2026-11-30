@@ -12,17 +12,48 @@ test("постоянный NPC сближается, бьёт своим ору�
   page,
 }) => {
   const errors = await boot(page);
-  await page.evaluate(() => {
+  await page.evaluate(async () => {
     const c = window.__city;
+    const { solidRectAt } = await import("/src/iso/world/cityGen.js");
     for (const z of c.city.zombies) z.dead = true;
     const n = c.npcs.find((n) => n.id === "vera");
-    Object.assign(n, { hidden: false, tx: n.x, ty: n.y, snapNext: false });
-    const z = c.spawn(n.x + 1, n.y, "walker");
+    let spot = null;
+    for (const [ox, oy] of [
+      [8, 0],
+      [-8, 0],
+      [0, 8],
+      [0, -8],
+      [12, 4],
+      [-12, -4],
+    ]) {
+      const x = n.x + ox;
+      const y = n.y + oy;
+      let clear = true;
+      for (let step = 0; step <= 2.2; step += 0.2)
+        if (solidRectAt(c.city, x + step, y, 0.35)) {
+          clear = false;
+          break;
+        }
+      if (clear) {
+        spot = { x, y };
+        break;
+      }
+    }
+    if (!spot) throw new Error("Нет открытого места для проверки боя");
+    Object.assign(n, {
+      x: spot.x,
+      y: spot.y,
+      hidden: false,
+      tx: spot.x,
+      ty: spot.y,
+      snapNext: false,
+    });
+    const z = c.spawn(spot.x + 2.2, spot.y, "walker");
     z.hp = 30;
     z.attackCd = 0;
     window.__defNpc = n;
     window.__defZ = z;
-    c.teleport(n.x + 4, n.y + 0.5);
+    c.teleport(n.x + 10, n.y + 0.5);
     c.cam.x = n.x;
     c.cam.y = n.y;
     document.querySelector("#levelup").style.display = "none";
