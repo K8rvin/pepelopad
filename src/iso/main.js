@@ -2,8 +2,9 @@
 // HUD/меню/карта/журнал/звук/статистика подключены здесь; механики — в systems/.
 import { mulberry32 } from "./core/rng.js";
 import { createAudio } from "./core/audio.js";
-import { attachInput } from "./core/input.js";
+import { attachInput, attachMouse, aimPointFrom } from "./core/input.js";
 import { createLoop } from "./loop.js";
+import { buildRenderPayload } from "./render/payload.js";
 import { initVehicles, updateVehicle } from "./systems/vehicles.js";
 import { PITCH, GEN_VERSION } from "./world/cityGen.js";
 import { createCity, buildSolidIndex } from "./world/cityGen.js";
@@ -40,12 +41,7 @@ import {
   createCombat,
   initCombat,
   updateCombat,
-  releaseBow,
-  meleeAttack,
-  throwMolotov,
   respawn,
-  screenToWorld,
-  screenToGround,
 } from "./systems/combat.js";
 import { weaponDef, WEAPONS } from "./data/weapons.js";
 import {
@@ -84,9 +80,7 @@ import { playerInside } from "./render/renderer.js";
 import { getInterior, groundWindows } from "./world/interiors.js";
 import {
   createQuests,
-  mainQuest,
   goalText,
-  goalDone,
   currentStage,
   questProgress,
   trackedQuest,
@@ -160,7 +154,6 @@ import {
 import { showEpilogueScreen } from "./ui/epilogue.js";
 import { storyPoint } from "./world/storyLocations.js";
 import { createStats, deathPenalty, applyPenalty } from "./systems/stats.js";
-import { w2s } from "./core/geo.js";
 
 // фатальная ошибка: показываем отчёт вместо чёрного экрана, цикл останавливаем
 function fatal(err) {
@@ -762,72 +755,35 @@ export async function boot() {
   let debugSolids = false;
   const mouse = { x: 0, y: 0, active: false };
   function aimPoint() {
-    const camS = w2s(cam.x, cam.y);
-    const project =
-      player.weapon === "molotov" ? screenToGround : screenToWorld;
-    return project(mouse.x, mouse.y, camS, W, H, zoom);
+    return aimPointFrom({
+      cam,
+      player,
+      mouse,
+      getW: () => W,
+      getH: () => H,
+      getZoom: () => zoom,
+    });
   }
-  cv.addEventListener("mousemove", (e) => {
-    const r = cv.getBoundingClientRect();
-    mouse.x = e.clientX - r.left;
-    mouse.y = e.clientY - r.top;
-    mouse.active = true;
-  });
-  cv.addEventListener("mousedown", (e) => {
-    audio.unlock();
-    if (
-      e.button === 0 &&
-      !combat.dead &&
-      !ui.isOpen() &&
-      !map.isOpen() &&
-      !campaign.dialogue.conversation &&
-      !documentReader.isOpen()
-    ) {
-      const w = weaponDef(player.weapon);
-      if (w.kind === "throwable") {
-        if (countItem(inv, "molotov") < 1) {
-          say(comic, player.x, player.y, "Нет коктейлей!", "alert", 1.4);
-          audio.play("empty");
-          return;
-        }
-        const camS = w2s(cam.x, cam.y);
-        const aim = screenToGround(mouse.x, mouse.y, camS, W, H, zoom);
-        if (throwMolotov(combat, player, aim, inv, city)) audio.play("swing");
-        return;
-      }
-      if (w.kind === "melee") {
-        const camS = w2s(cam.x, cam.y);
-        const aim = screenToWorld(mouse.x, mouse.y, camS, W, H, zoom);
-        const hits = meleeAttack(combat, player, aim, city, w, mods);
-        audio.play(hits > 0 ? "meleeHit" : "swing");
-        if (hits > 0) skillXp("melee", 6 * hits);
-        return;
-      }
-      if (countItem(inv, "arrow") < 1) {
-        // без стрел не натягиваем лук — комикс-облачко вместо анимации
-        say(comic, player.x, player.y, "Нет стрел!", "alert", 1.4);
-        audio.play("empty");
-        return;
-      }
-      combat.bowDrawing = true;
-      audio.play("bowDraw");
-    }
-  });
-  cv.addEventListener("mouseup", (e) => {
-    if (
-      e.button !== 0 ||
-      ui.isOpen() ||
-      campaign.dialogue.conversation ||
-      documentReader.isOpen()
-    )
-      return;
-    const camS = w2s(cam.x, cam.y);
-    const aim = screenToWorld(mouse.x, mouse.y, camS, W, H, zoom);
-    if (releaseBow(combat, player, aim, inv, city, mods)) {
-      skillXp("archery", 2);
-      stats.arrowsFired++;
-      audio.play("bowRelease");
-    }
+  attachMouse({
+    canvas: cv,
+    mouse,
+    cam,
+    player,
+    city,
+    audio,
+    combat,
+    ui,
+    map,
+    campaign,
+    documentReader,
+    inv,
+    comic,
+    stats,
+    getW: () => W,
+    getH: () => H,
+    getZoom: () => zoom,
+    getMods: () => mods,
+    skillXp,
   });
 
   // слой ввода (этап 89): обработчики живут в core/input.js; изменяемое
@@ -1103,66 +1059,44 @@ export async function boot() {
     });
   }
   function renderPayload(aim, night, t) {
-    return {
-      ctx,
-      R,
-      city,
-      player,
-      zombies: city.zombies,
-      groundSet,
-      SPR,
-      cam,
-      zoom,
-      night,
-      L,
-      W,
-      H,
-      ashP,
-      combat,
-      loot,
+    return buildRenderPayload(
+      {
+        ctx,
+        R,
+        city,
+        player,
+        groundSet,
+        SPR,
+        cam,
+        L,
+        ashP,
+        combat,
+        loot,
+        ui,
+        campaign,
+        veh,
+        npcs,
+        survivors,
+        interactions,
+        frameState,
+        story,
+        siege,
+        camps,
+        base,
+        levelFx,
+        comic,
+        quests,
+        getZoom: () => zoom,
+        getW: () => W,
+        getH: () => H,
+        getSearch: () => search,
+        getHighlight: () => highlightVariant,
+        getDebugSolids: () => debugSolids,
+      },
       aim,
-      now: t / 1000,
-      lootNearest: loot.nearest,
-      uiOpen: ui.isOpen(),
-      questTarget: campaign.target(),
-      sideQuestTarget: campaign.target(true),
-      questNpcId: campaign.target()?.npc || null,
-      inCar: !!veh.inCar,
-      npcs,
-      survivors,
-      interactions,
-      interactionTarget: frameState.interaction,
-      story,
-      siege,
-      stairsNear: frameState.stairsNear,
-      windowNear: frameState.windowNear,
-      search,
-      camps,
-      base,
-      levelFx,
-      comic,
-      car: veh.inCar,
-      questLootId: (() => {
-        const q = mainQuest(quests, ALL_QUESTS);
-        if (!q) return null;
-        const g = currentStage(quests, q)?.goals.find(
-          (goal) =>
-            goal.type === "collect" &&
-            !goalDone(goal, questProgress(quests, q.id)),
-        );
-        return g?.id || null;
-      })(),
-      questSearchIds: (() => {
-        const q = mainQuest(quests, ALL_QUESTS);
-        if (!q) return [];
-        const prog = questProgress(quests, q.id);
-        return (currentStage(quests, q)?.goals || [])
-          .filter((g) => g.type === "search" && g.target && !goalDone(g, prog))
-          .map((g) => g.target);
-      })(),
-      highlight: highlightVariant,
-      showSolids: debugSolids,
-    };
+      night,
+      t,
+    );
   }
 
   // игровой цикл (этап 91): tick/frame живут в loop.js; разделяемое

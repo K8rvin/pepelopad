@@ -14,6 +14,15 @@ import {
 } from "../systems/vehicles.js";
 import { countItem, removeItem } from "../systems/inventory.js";
 import { alertNear } from "../systems/actors.js";
+import { w2s } from "./geo.js";
+import {
+  screenToWorld,
+  screenToGround,
+  throwMolotov,
+  meleeAttack,
+  releaseBow,
+} from "../systems/combat.js";
+import { weaponDef } from "../data/weapons.js";
 import { darknessFor } from "../systems/survival.js";
 import { followingSurvivor, toggleSurvivor } from "../systems/survivors.js";
 import { foundBase } from "../systems/base.js";
@@ -484,4 +493,124 @@ export function attachInput(deps) {
     menu.askNewGame();
   });
   addEventListener("keyup", (e) => (keys[e.code] = false));
+}
+
+// Точка прицела: курсор → мир (Молотов — по земле, остальное — на высоте
+// полёта стрелы). Перенесено из main.js (этап 92).
+// ctx: cam, player, mouse, getW, getH, getZoom.
+export function aimPointFrom(ctx) {
+  const { cam, player, mouse, getW, getH, getZoom } = ctx;
+  const camS = w2s(cam.x, cam.y);
+  const project = player.weapon === "molotov" ? screenToGround : screenToWorld;
+  return project(mouse.x, mouse.y, camS, getW(), getH(), getZoom());
+}
+
+// Мышь/прицел (этап 92, подэтап c этапа 89): mousemove/mousedown/mouseup.
+// deps: canvas, mouse, cam, player, audio, combat, ui, map, campaign,
+// documentReader, inv, comic, stats, getW/getH/getZoom/getMods, skillXp.
+export function attachMouse(deps) {
+  const {
+    canvas,
+    mouse,
+    cam,
+    player,
+    city,
+    audio,
+    combat,
+    ui,
+    map,
+    campaign,
+    documentReader,
+    inv,
+    comic,
+    stats,
+    getW,
+    getH,
+    getZoom,
+    getMods,
+    skillXp,
+  } = deps;
+  canvas.addEventListener("mousemove", (e) => {
+    const r = canvas.getBoundingClientRect();
+    mouse.x = e.clientX - r.left;
+    mouse.y = e.clientY - r.top;
+    mouse.active = true;
+  });
+  canvas.addEventListener("mousedown", (e) => {
+    audio.unlock();
+    if (
+      e.button === 0 &&
+      !combat.dead &&
+      !ui.isOpen() &&
+      !map.isOpen() &&
+      !campaign.dialogue.conversation &&
+      !documentReader.isOpen()
+    ) {
+      const w = weaponDef(player.weapon);
+      if (w.kind === "throwable") {
+        if (countItem(inv, "molotov") < 1) {
+          say(comic, player.x, player.y, "Нет коктейлей!", "alert", 1.4);
+          audio.play("empty");
+          return;
+        }
+        const camS = w2s(cam.x, cam.y);
+        const aim = screenToGround(
+          mouse.x,
+          mouse.y,
+          camS,
+          getW(),
+          getH(),
+          getZoom(),
+        );
+        if (throwMolotov(combat, player, aim, inv, city)) audio.play("swing");
+        return;
+      }
+      if (w.kind === "melee") {
+        const camS = w2s(cam.x, cam.y);
+        const aim = screenToWorld(
+          mouse.x,
+          mouse.y,
+          camS,
+          getW(),
+          getH(),
+          getZoom(),
+        );
+        const hits = meleeAttack(combat, player, aim, city, w, getMods());
+        audio.play(hits > 0 ? "meleeHit" : "swing");
+        if (hits > 0) skillXp("melee", 6 * hits);
+        return;
+      }
+      if (countItem(inv, "arrow") < 1) {
+        // без стрел не натягиваем лук — комикс-облачко вместо анимации
+        say(comic, player.x, player.y, "Нет стрел!", "alert", 1.4);
+        audio.play("empty");
+        return;
+      }
+      combat.bowDrawing = true;
+      audio.play("bowDraw");
+    }
+  });
+  canvas.addEventListener("mouseup", (e) => {
+    if (
+      e.button !== 0 ||
+      ui.isOpen() ||
+      campaign.dialogue.conversation ||
+      documentReader.isOpen()
+    )
+      return;
+    const camS = w2s(cam.x, cam.y);
+    const aim = screenToWorld(
+      mouse.x,
+      mouse.y,
+      camS,
+      getW(),
+      getH(),
+      getZoom(),
+    );
+    if (releaseBow(combat, player, aim, inv, city, getMods())) {
+      skillXp("archery", 2);
+      stats.arrowsFired++;
+      audio.play("bowRelease");
+    }
+  });
 }
