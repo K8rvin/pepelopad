@@ -272,212 +272,20 @@ function drawGroundPass({
     }
 }
 
-// Коллекция зданий в depth-проход (этап 93): внутри — стены/мебель отдельными
-// элементами, снаружи — спрайт с фейдом или massing-placeholder.
-function collectBuildings({
+// Уличные пропсы в depth-проход (этап 93): деревья/кусты/остановки/знаки/
+// лампы/скамейки и т.д.; reconcileStreetDepths согласует глубину с игроком.
+function collectStreetProps({
   ctx,
   city,
   player,
-  inside,
   vis,
   push,
   R,
-  loot,
-  depthActors,
+  playerDepth,
   toX,
   toY,
   zoom,
 }) {
-  for (const b of city.buildings) {
-    if (
-      !vis(
-        b.x + b.w / 2,
-        b.y + b.h / 2,
-        (b.w + b.h) * 16 + 60,
-        ((b.w + b.h) * 16 + b.floors * 96) / 2 + 60,
-      )
-    )
-      continue;
-    if (inside === b) {
-      // внутри: стены и мебель — ОТДЕЛЬНЫМИ сортированными элементами (не слот здания!)
-      const it = getInterior(null, b);
-      const segs = interiorSegments(b, it, city);
-      for (const s of segs) {
-        const d = Math.max(
-          b.x + s.x1 + (b.y + s.y1),
-          b.x + s.x2 + (b.y + s.y2),
-        );
-        push(d, 1, () => drawWallSeg(ctx, b, s, toX, toY, zoom, player));
-      }
-      for (const f of it.furniture || []) {
-        const d = b.x + f.x + f.w + (b.y + f.y + f.h) + (f.depthBias || 0);
-        push(d, 1.5, () =>
-          drawFurnItem(ctx, b, f, toX, toY, zoom, player, loot, it),
-        );
-      }
-    } else {
-      // снаружи: здание, прячущее игрока, плавно уходит в прозрачность
-      const target = occludesPlayer(b, player.x, player.y) ? 0.3 : 1;
-      let a = R.bFade.get(b.id);
-      if (a === undefined) a = 1;
-      a += (target - a) * 0.25;
-      if (Math.abs(a - target) < 0.02) a = target;
-      R.bFade.set(b.id, a);
-      const depth = buildingDepth(city, b, depthActors);
-      if (hasBuildingSprite(b))
-        push(depth, 1, () =>
-          drawBuilding(
-            ctx,
-            b,
-            toX,
-            toY,
-            zoom,
-            false,
-            player,
-            city.brokenWindows.get(b.id),
-            loot,
-            a,
-          ),
-        );
-      else {
-        // фасад ещё не запечён: коробка-placeholder, запечка в бюджете кадра
-        R.bldQueue.set(b.id, b);
-        push(depth, 1, () => drawBuildingMassing(ctx, b, toX, toY, a));
-      }
-    }
-  }
-}
-
-export function renderWorld({
-  ctx,
-  R,
-  city,
-  player,
-  zombies,
-  groundSet,
-  SPR,
-  cam,
-  zoom,
-  night,
-  L,
-  W,
-  H,
-  ashP,
-  combat,
-  loot,
-  aim,
-  now,
-  lootNearest,
-  uiOpen,
-  questTarget,
-  sideQuestTarget,
-  inCar,
-  npcs,
-  survivors,
-  interactions,
-  interactionTarget,
-  story,
-  siege,
-  stairsNear,
-  windowNear,
-  search,
-  camps,
-  base,
-  levelFx,
-  comic,
-  questLootId,
-  questSearchIds,
-  questNpcId,
-  highlight,
-  car,
-  showSolids,
-}) {
-  R.drawCalls = 0;
-  const renderStart = performance.now();
-  const cameraJump =
-    R.lastCamX !== undefined &&
-    Math.hypot(cam.x - R.lastCamX, cam.y - R.lastCamY) > CH * 2;
-  R.lastCamX = cam.x;
-  R.lastCamY = cam.y;
-  const shake = combat ? combat.shake : 0;
-  const camS = w2s(cam.x, cam.y);
-  if (shake > 0) {
-    camS.x += Math.sin(now * 47) * shake;
-    camS.y += Math.cos(now * 31) * shake;
-  }
-  const toX = (sx) => (sx - camS.x) * zoom + W / 2;
-  const toY = (sy) => (sy - camS.y) * zoom + H / 2;
-  ctx.fillStyle = PAL.dark;
-  ctx.fillRect(0, 0, W, H);
-  R.drawCalls++;
-
-  drawGroundPass({
-    ctx,
-    R,
-    city,
-    groundSet,
-    cam,
-    camS,
-    zoom,
-    W,
-    H,
-    combat,
-    toX,
-    toY,
-    renderStart,
-    cameraJump,
-  });
-
-  // высокий слой
-  const items = [];
-  const inside = playerInside(city, player);
-  const vis = (x, y, hw, hh) => {
-    const sx = (x - y) * 32,
-      sy = (x + y) * 16;
-    const dx = (sx - camS.x) * zoom + W / 2,
-      dy = (sy - camS.y) * zoom + H / 2;
-    return (
-      dx + hw > -60 && dx - hw < W + 60 && dy + hh > -60 && dy - hh < H + 60
-    );
-  };
-  if (combat)
-    for (const fire of combat.fires) {
-      if ((fire.level || 0) !== (player.level || 0)) continue;
-      if (!vis(fire.x, fire.y, fire.radius * 40, fire.radius * 25)) continue;
-      R.drawCalls += drawFirePatch(ctx, fire, toX, toY, zoom, now);
-    }
-  // base — вторичный ключ детерминированной сортировки при равной глубине.
-  // Актёры не получают общий boost от зданий или машин: только локальные пары.
-  const push = (depth, layer, f, base = depth) =>
-    items.push({ depth, layer, f, base });
-
-  const playerDepth = actorDepth(city, player);
-  const depthActors = [
-    player,
-    ...(npcs || []),
-    ...(survivors || []),
-    ...city.zombies,
-  ].filter(
-    (actor) =>
-      !actor.hidden &&
-      !actor.dead &&
-      actor.visible !== false &&
-      vis(actor.x, actor.y, 100, 100),
-  );
-  collectBuildings({
-    ctx,
-    city,
-    player,
-    inside,
-    vis,
-    push,
-    R,
-    loot,
-    depthActors,
-    toX,
-    toY,
-    zoom,
-  });
   const streetEntries = [];
   for (const t of city.trees) {
     if (!vis(t.x, t.y, 70, 120)) continue;
@@ -714,6 +522,226 @@ export function renderWorld({
   }
   for (const entry of reconcileStreetDepths(streetEntries))
     push(entry.depth, 1, entry.draw, entry.base);
+}
+
+// Коллекция зданий в depth-проход (этап 93): внутри — стены/мебель отдельными
+// элементами, снаружи — спрайт с фейдом или massing-placeholder.
+function collectBuildings({
+  ctx,
+  city,
+  player,
+  inside,
+  vis,
+  push,
+  R,
+  loot,
+  depthActors,
+  toX,
+  toY,
+  zoom,
+}) {
+  for (const b of city.buildings) {
+    if (
+      !vis(
+        b.x + b.w / 2,
+        b.y + b.h / 2,
+        (b.w + b.h) * 16 + 60,
+        ((b.w + b.h) * 16 + b.floors * 96) / 2 + 60,
+      )
+    )
+      continue;
+    if (inside === b) {
+      // внутри: стены и мебель — ОТДЕЛЬНЫМИ сортированными элементами (не слот здания!)
+      const it = getInterior(null, b);
+      const segs = interiorSegments(b, it, city);
+      for (const s of segs) {
+        const d = Math.max(
+          b.x + s.x1 + (b.y + s.y1),
+          b.x + s.x2 + (b.y + s.y2),
+        );
+        push(d, 1, () => drawWallSeg(ctx, b, s, toX, toY, zoom, player));
+      }
+      for (const f of it.furniture || []) {
+        const d = b.x + f.x + f.w + (b.y + f.y + f.h) + (f.depthBias || 0);
+        push(d, 1.5, () =>
+          drawFurnItem(ctx, b, f, toX, toY, zoom, player, loot, it),
+        );
+      }
+    } else {
+      // снаружи: здание, прячущее игрока, плавно уходит в прозрачность
+      const target = occludesPlayer(b, player.x, player.y) ? 0.3 : 1;
+      let a = R.bFade.get(b.id);
+      if (a === undefined) a = 1;
+      a += (target - a) * 0.25;
+      if (Math.abs(a - target) < 0.02) a = target;
+      R.bFade.set(b.id, a);
+      const depth = buildingDepth(city, b, depthActors);
+      if (hasBuildingSprite(b))
+        push(depth, 1, () =>
+          drawBuilding(
+            ctx,
+            b,
+            toX,
+            toY,
+            zoom,
+            false,
+            player,
+            city.brokenWindows.get(b.id),
+            loot,
+            a,
+          ),
+        );
+      else {
+        // фасад ещё не запечён: коробка-placeholder, запечка в бюджете кадра
+        R.bldQueue.set(b.id, b);
+        push(depth, 1, () => drawBuildingMassing(ctx, b, toX, toY, a));
+      }
+    }
+  }
+}
+
+export function renderWorld({
+  ctx,
+  R,
+  city,
+  player,
+  zombies,
+  groundSet,
+  SPR,
+  cam,
+  zoom,
+  night,
+  L,
+  W,
+  H,
+  ashP,
+  combat,
+  loot,
+  aim,
+  now,
+  lootNearest,
+  uiOpen,
+  questTarget,
+  sideQuestTarget,
+  inCar,
+  npcs,
+  survivors,
+  interactions,
+  interactionTarget,
+  story,
+  siege,
+  stairsNear,
+  windowNear,
+  search,
+  camps,
+  base,
+  levelFx,
+  comic,
+  questLootId,
+  questSearchIds,
+  questNpcId,
+  highlight,
+  car,
+  showSolids,
+}) {
+  R.drawCalls = 0;
+  const renderStart = performance.now();
+  const cameraJump =
+    R.lastCamX !== undefined &&
+    Math.hypot(cam.x - R.lastCamX, cam.y - R.lastCamY) > CH * 2;
+  R.lastCamX = cam.x;
+  R.lastCamY = cam.y;
+  const shake = combat ? combat.shake : 0;
+  const camS = w2s(cam.x, cam.y);
+  if (shake > 0) {
+    camS.x += Math.sin(now * 47) * shake;
+    camS.y += Math.cos(now * 31) * shake;
+  }
+  const toX = (sx) => (sx - camS.x) * zoom + W / 2;
+  const toY = (sy) => (sy - camS.y) * zoom + H / 2;
+  ctx.fillStyle = PAL.dark;
+  ctx.fillRect(0, 0, W, H);
+  R.drawCalls++;
+
+  drawGroundPass({
+    ctx,
+    R,
+    city,
+    groundSet,
+    cam,
+    camS,
+    zoom,
+    W,
+    H,
+    combat,
+    toX,
+    toY,
+    renderStart,
+    cameraJump,
+  });
+
+  // высокий слой
+  const items = [];
+  const inside = playerInside(city, player);
+  const vis = (x, y, hw, hh) => {
+    const sx = (x - y) * 32,
+      sy = (x + y) * 16;
+    const dx = (sx - camS.x) * zoom + W / 2,
+      dy = (sy - camS.y) * zoom + H / 2;
+    return (
+      dx + hw > -60 && dx - hw < W + 60 && dy + hh > -60 && dy - hh < H + 60
+    );
+  };
+  if (combat)
+    for (const fire of combat.fires) {
+      if ((fire.level || 0) !== (player.level || 0)) continue;
+      if (!vis(fire.x, fire.y, fire.radius * 40, fire.radius * 25)) continue;
+      R.drawCalls += drawFirePatch(ctx, fire, toX, toY, zoom, now);
+    }
+  // base — вторичный ключ детерминированной сортировки при равной глубине.
+  // Актёры не получают общий boost от зданий или машин: только локальные пары.
+  const push = (depth, layer, f, base = depth) =>
+    items.push({ depth, layer, f, base });
+
+  const playerDepth = actorDepth(city, player);
+  const depthActors = [
+    player,
+    ...(npcs || []),
+    ...(survivors || []),
+    ...city.zombies,
+  ].filter(
+    (actor) =>
+      !actor.hidden &&
+      !actor.dead &&
+      actor.visible !== false &&
+      vis(actor.x, actor.y, 100, 100),
+  );
+  collectBuildings({
+    ctx,
+    city,
+    player,
+    inside,
+    vis,
+    push,
+    R,
+    loot,
+    depthActors,
+    toX,
+    toY,
+    zoom,
+  });
+  collectStreetProps({
+    ctx,
+    city,
+    player,
+    vis,
+    push,
+    R,
+    playerDepth,
+    toX,
+    toY,
+    zoom,
+  });
   for (const cn of city.containers) {
     if (cn.dead || !vis(cn.x, cn.y, 40, 35)) continue;
     push(actorDepth(city, cn), 1, () => {
