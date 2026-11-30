@@ -1447,10 +1447,12 @@ NPC сейчас пассивны: зомби атакуют спутников,
 
 #### 91. Игровой цикл
 
-- [ ] `tick`/`frame` → `src/iso/loop.js`: шаг симуляции (порядок обновления систем как сейчас) отделён от презентации (рендер/HUD/карта/комикс/пепел); автосейв, экран смерти, gameplay-репортер — через колбэки.
-- [ ] `hudState` → `ui/hud.js` (buildHudState), `objectiveHint` → `ui/objective.js`.
+- [x] `tick`/`frame` → `src/iso/loop.js`: шаг симуляции (порядок обновления систем как сейчас) отделён от презентации (рендер/HUD/карта/комикс/пепел); автосейв, экран смерти, gameplay-репортер — через колбэки.
+- [x] `hudState` → `ui/hud.js` (buildHudState), `objectiveHint` → `ui/objective.js`.
 
 Критерий: полный e2e, включая `cityGlowPerformance`/`cityChunkStream`/`cityNightLit` (бюджет кадра не изменился); F3-отладка работает.
+
+Итог этапа (30.11.2026): подэтап (a) — `buildHudState` в `ui/hud.js` и `buildObjectiveHint` в `ui/objective.js` (сборщики состояния; main хранит тонкие обёртки). Подэтап (b) — `tick`/`frame` перенесены в `src/iso/loop.js` (`createLoop`): состояние цикла (таймеры, EMA fps/ms, флаги ночи/погони, автосейв) принадлежит loop; разделяемое изменяемое состояние main (mods/search/lootOpen/deathShown/deathLost/paused/W/H) — через геттеры/сеттеры; mods снимается локальной копией после setMods (присваивается только в tick). Поведение и порядок обновления систем не изменились. main.js 1520 → 1238 (−282). 333 unit / 63 e2e зелёные; бюджет кадра прежний (glow median 16.7 / p95 16.8 мс); format/build/git diff --check зелёные.
 
 #### 92. boot — composition root
 

@@ -3,7 +3,8 @@
 import { mulberry32 } from "./core/rng.js";
 import { createAudio } from "./core/audio.js";
 import { attachInput } from "./core/input.js";
-import { initVehicles, updateVehicle, fuelText } from "./systems/vehicles.js";
+import { createLoop } from "./loop.js";
+import { initVehicles, updateVehicle } from "./systems/vehicles.js";
 import { PITCH, GEN_VERSION } from "./world/cityGen.js";
 import { createCity, buildSolidIndex } from "./world/cityGen.js";
 import { loadAssets, SPRTEX } from "./render/assets.js";
@@ -62,7 +63,6 @@ import {
   takeFrom,
   takeAll,
   registerInterior,
-  CONTAINER_NAMES,
 } from "./systems/loot.js";
 import { createUI } from "./ui/panels.js";
 import {
@@ -73,7 +73,7 @@ import {
   showQuestBanner,
 } from "./ui/levelup.js";
 import { createComic, say, lootFloat, updateComic } from "./ui/comic.js";
-import { createHud } from "./ui/hud.js";
+import { createHud, buildHudState } from "./ui/hud.js";
 import { createMap } from "./ui/map.js";
 import { createMenu } from "./ui/menu.js";
 import { ITEMS } from "./data/items.js";
@@ -107,7 +107,6 @@ import {
 import {
   createSurvival,
   darknessFor,
-  clockText,
   updateSurvival,
   useConsumable,
 } from "./systems/survival.js";
@@ -119,7 +118,6 @@ import {
 } from "./systems/skills.js";
 import {
   createCamps,
-  campNear,
   campDef,
   newDay as campsNewDay,
   buy as campBuy,
@@ -136,17 +134,12 @@ import {
   baseRaid,
 } from "./systems/base.js";
 import { createStory, storyHud } from "./systems/story.js";
-import {
-  createSurvivors,
-  survivorNear,
-  followingSurvivor,
-} from "./systems/survivors.js";
+import { createSurvivors, survivorNear } from "./systems/survivors.js";
 import {
   createGameplayReporter,
   isSimulationPaused,
   isTutorialCraft,
 } from "./systems/pause.js";
-import { noiseProfile } from "./systems/stealth.js";
 import { chooseNewestSave, createYandexPlatform } from "./platform/yandex.js";
 import {
   createInteractions,
@@ -159,7 +152,11 @@ import { createDialogueUI } from "./ui/dialogue.js";
 import { createDocumentReader } from "./ui/documentReader.js";
 import { createLoading } from "./ui/loading.js";
 import { createHighlightLab, HIGHLIGHT_VARIANTS } from "./ui/highlightlab.js";
-import { createObjective, objectiveState } from "./ui/objective.js";
+import {
+  createObjective,
+  objectiveState,
+  buildObjectiveHint,
+} from "./ui/objective.js";
 import { showEpilogueScreen } from "./ui/epilogue.js";
 import { storyPoint } from "./world/storyLocations.js";
 import { createStats, deathPenalty, applyPenalty } from "./systems/stats.js";
@@ -946,7 +943,7 @@ export async function boot() {
     campaign,
     levelFx,
     SPRTEX,
-    frameMs: () => msLast,
+    frameMs: () => loop.getFrameMs(),
     bakeQueueSize: () => R.bakeQueue.size + R.bldQueue.size + R.phQueue.size,
     litQueueSize,
     hasLit: (id) => {
@@ -969,7 +966,6 @@ export async function boot() {
     save: doSave,
   };
 
-  let saveT = 15;
   document.addEventListener("visibilitychange", () => {
     if (document.hidden) {
       platform.gameplayStop();
@@ -979,45 +975,13 @@ export async function boot() {
 
   // контекстная подсказка действия для первой незавершённой цели этапа
   function objectiveHint() {
-    const q = mainQuest(quests, ALL_QUESTS);
-    if (!q) return "";
-    const stage = currentStage(quests, q);
-    const prog = questProgress(quests, q.id);
-    const g = (stage?.goals || []).find((k) => !goalDone(k, prog));
-    if (!g) return "";
-    const label = g.label || goalText(g, prog);
-    if (g.type === "search") {
-      const target = frameState.interaction;
-      return target?.kind === "loot"
-        ? `E — обыскать: ${CONTAINER_NAMES[target.value.kind] || "ящик"}`
-        : `Обыщи: ${label} (маркер ведёт)`;
-    }
-    if (g.type === "craft")
-      return `C — крафт: ${g.label || ITEMS[g.target]?.name || g.target}`;
-    if (g.type === "talk") {
-      const target = frameState.interaction;
-      return target?.kind === "npc"
-        ? `E — говорить: ${target.value.name}`
-        : `Найди: ${label} (маркер ведёт)`;
-    }
-    if (g.type === "interact" || g.type === "repair")
-      return interactions.nearest
-        ? `E — ${interactions.nearest.name}`
-        : `Найди: ${label} (маркер ведёт)`;
-    if (g.type === "visit") return `Иди к маркеру: ${label}`;
-    if (g.type === "deliver")
-      return `Отнеси: ${label}${
-        g.npc ? ` → ${npcs.find((n) => n.id === g.npc)?.name || g.npc}` : ""
-      }`;
-    if (g.type === "practice") {
-      const key = { bow: 1, bat: 2, knife: 3 }[g.target];
-      const wn = WEAPONS[g.target]?.name || g.target;
-      const act = g.target === "bow" ? "зажми ЛКМ и отпусти" : "ЛКМ — удар";
-      return player.weapon === g.target
-        ? `${act} по мишени`
-        : `${key} — ${wn}, затем ${act} по мишени`;
-    }
-    return label;
+    return buildObjectiveHint({
+      quests,
+      player,
+      npcs,
+      interactions,
+      frameState,
+    });
   }
 
   function sideHudText() {
@@ -1116,16 +1080,6 @@ export async function boot() {
   // титульный экран для нового игрока; сейв совместимый — сразу в игру
   if (!loaded && !wantNew && !hasSave()) menu.showTitle(false);
 
-  let lastT = performance.now();
-  let fpsE = 60,
-    msE = 16,
-    msLast = 0;
-  let prevNight = null;
-  let prevNightSay = null;
-  let hungerSayT = 0;
-  let alertSayT = 0;
-  let wasChased = false;
-
   function mapState() {
     return {
       player,
@@ -1137,54 +1091,16 @@ export async function boot() {
     };
   }
   function hudState() {
-    const nc = campNear(camps, player.x, player.y);
-    const companion =
-      followingSurvivor(survivors) ||
-      survivors.find(
-        (s) =>
-          s.state === "waiting" &&
-          !s.hidden &&
-          Math.hypot(s.x - player.x, s.y - player.y) < 4,
-      );
-    return {
-      hp: combat.playerHp,
-      maxHp: combat.playerMaxHp,
-      hunger: survival.hunger,
-      clock: clockText(survival),
-      arrows: countItem(inv, "arrow"),
-      story: sideHudText(),
-      weapons: [
-        { key: 1, id: "bow" },
-        { key: 2, id: "bat" },
-        { key: 3, id: "knife" },
-        { key: 4, id: "molotov" },
-      ].map((w) => ({
-        ...w,
-        name: WEAPONS[w.id].name,
-        kind: WEAPONS[w.id].kind,
-        count: countItem(inv, w.id),
-        owned:
-          w.id === "bow" || countItem(inv, w.id) > 0 || player.weapon === w.id,
-        active: player.weapon === w.id,
-      })),
-      fists: player.weapon === "fists",
-      torch: player.torch,
-      torchT: player.torchT || 0,
-      inCar: veh.inCar,
-      speed: veh.inCar ? veh.inCar.v : 0,
-      fuel: veh.inCar ? fuelText(veh.inCar) : "",
-      level: player.level,
-      cans: countItem(inv, "can"),
-      meds: countItem(inv, "meds"),
-      camp: nc ? campDef(nc).name : null,
-      noArrows: combat.noArrowsT > 0,
-      weapon: weaponDef(player.weapon),
-      stamina: player.stamina ?? 100,
-      exhausted: player.exhausted,
-      infected: player.infected,
-      stealth: noiseProfile(player),
-      companion,
-    };
+    return buildHudState({
+      combat,
+      survival,
+      inv,
+      player,
+      veh,
+      camps,
+      survivors,
+      sideHudText,
+    });
   }
   function renderPayload(aim, night, t) {
     return {
@@ -1249,301 +1165,101 @@ export async function boot() {
     };
   }
 
-  function tick(t) {
-    const dt = Math.min(0.05, (t - lastT) / 1000);
-    lastT = t;
-    const dark = darknessFor(survival.tod);
-    const night = dark > 0.4;
-    // эмбиент переключается на границе дня/ночи (после разблокировки звука)
-    if (audio.ready && night !== prevNight) {
-      prevNight = night;
-      audio.ambience(night ? "night" : "day");
-    }
-    if (night !== prevNightSay) {
-      prevNightSay = night;
-      if (night && !combat.dead)
-        say(comic, player.x, player.y, "Тихо…", "think", 2.2);
-    }
-    const simulationPaused = isSimulationPaused({
-      paused,
-      menuOpen: menu.isOpen(),
-      dialogueOpen: !!campaign.dialogue.conversation,
-      tutorialModal: isTutorialCraft(quests) && ui.isOpen(),
-      documentOpen: documentReader.isOpen(),
-    });
-    reportGameplay(simulationPaused);
-    if (simulationPaused) {
-      const aim0 = aimPoint();
-      renderWorld(renderPayload(aim0, night, t));
-      hud.update(hudState());
-      objectiveUI.update(objectiveState(quests, ALL_QUESTS, objectiveHint()));
-      map.update(dt, mapState());
-      return;
-    }
-    const t0 = performance.now();
-    mods = modifiers(skills);
-    if (player.torch) {
-      player.torchT = (player.torchT ?? 120) - dt;
-      if (player.torchT <= 0) {
-        removeItem(inv, "torch", 1);
-        if (countItem(inv, "torch") > 0) player.torchT = 120;
-        else {
-          player.torch = false;
-          toast("Факел догорел.");
-        }
-      }
-    }
-    combat.playerMaxHp = mods.maxHp;
-    if (combat.playerHp > combat.playerMaxHp)
-      combat.playerHp = combat.playerMaxHp;
-    if (search) {
-      const moving = keys.KeyW || keys.KeyA || keys.KeyS || keys.KeyD;
-      if (moving || combat.dead || combat.hurtFlash > 0) search = null;
-      else {
-        search.t += dt;
-        if (search.t >= search.dur) {
-          const current = search;
-          const c = current.c;
-          search = null;
-          if (current.storyObject) {
-            campaign.interact(c);
-            audio.play(
-              c.action === "repair" || c.action === "build"
-                ? "craft"
-                : "uiOpen",
-            );
-          } else {
-            openContainer(loot, c, mods.lootBonus);
-            questEvent("search", { target: c.id });
-            skillXp("scavenging", 6);
-            lootOpen = { c, taken: {} };
-            ui.openLoot(c);
-            audio.play("uiOpen");
-          }
-        }
-      }
-    }
-    const canMove =
-      !ui.isOpen() &&
-      !campaign.dialogue.conversation &&
-      !search &&
-      !map.isOpen() &&
-      !combat.dead;
-    if (canMove) {
-      if (veh.inCar)
-        updateVehicle(city, veh.inCar, keys, player, combat, dt, mods, (m) => {
-          skillXp("driving", m / 100);
-          stats.distance += m;
-        });
-      else
-        updatePlayer(city, player, keys, dt, mods, (m, run) => {
-          skillXp("athletics", (m * (run ? 1.5 : 1)) / 40);
-          stats.distance += m;
-        });
-    } else keys.KeyW = keys.KeyA = keys.KeyS = keys.KeyD = false;
-    if (veh.inCar) audio.engineUpdate(Math.abs(veh.inCar.v) / 22);
-    const dayBefore = survival.day;
-    updateSurvival(survival, combat, player, city, inv, dt, mods);
-    if (survival.day > dayBefore) {
-      skillXp("survival", 20);
-      campsNewDay(camps, survival.day);
-      baseNewDay(base, survival.day);
-      campaign.newDay();
-      platform.submitScores({ day: survival.day, kills: combat.kills });
-    }
-    if (survival.tod >= 21 && survival.tod < 21.1) {
-      const n = baseRaid(base, city, survival.day);
-      if (n > 0) {
-        toast(`Рейд на базу: ${n} зомби!`, true);
-        audio.play("raid");
-      }
-    }
-    if (survival.pendingBoss) {
-      const p = survival.pendingBoss;
-      survival.pendingBoss = null;
-      spawnZombie(city, p.x, p.y, "boss");
-      toast("Матка пришла к больнице. Она зовёт подкрепление...", true);
-      audio.play("boss");
-    }
-    campaign.update(dt, veh.inCar);
-    updateZombies(
-      city,
-      city.zombies,
-      player,
-      dt,
-      night ? 1.35 : 1,
-      !!veh.inCar,
-      survivors,
-      npcs,
-    );
-    if (frameState.insideB && !loot.interior.has(frameState.insideB.id))
-      registerInterior(
-        loot,
-        frameState.insideB,
-        getInterior(city, frameState.insideB),
-      );
-    const nearC = nearestContainer(
-      loot,
-      player.x,
-      player.y,
-      1.6,
-      frameState.insideB,
-    );
-    const nearItems = nearC
-      ? loot.opened.has(nearC.id)
-        ? loot.opened.get(nearC.id)
-        : containerItems(nearC, mods.lootBonus)
-      : null;
-    loot.nearest = nearC && nearItems.some((s) => s) ? nearC : null;
-    updateInteractionTarget(nearC);
-    const luStarted = updateLevelUp(levelFx, dt);
-    if (luStarted) {
-      showLevelUpBanner(luStarted);
-      audio.play("levelup");
-    }
-    updateComic(comic, dt);
-    // комикс-подсказки состояний: голод и тревога погони (с кулдауном)
-    hungerSayT -= dt;
-    alertSayT -= dt;
-    if (survival.hunger < 25 && !combat.dead && hungerSayT <= 0) {
-      say(comic, player.x, player.y, "Хочу есть…", "think", 2);
-      hungerSayT = 8;
-    }
-    const chased = city.zombies.some(
-      (z) =>
-        !z.dead &&
-        z.alertT > 0 &&
-        (z.level || 0) === (player.level || 0) &&
-        Math.hypot(z.x - player.x, z.y - player.y) < 12,
-    );
-    if (chased && !wasChased && alertSayT <= 0 && !combat.dead) {
-      say(comic, player.x, player.y, "Они идут!", "alert", 1.6);
-      audio.play("growl");
-      alertSayT = 8;
-    }
-    wasChased = chased;
-    const aim = aimPoint();
-    updateCombat(
-      combat,
-      city,
-      player,
-      aim,
-      dt,
-      t / 1000,
-      !!veh.inCar || player.level > 0,
-      mods,
-      survivors,
-      npcs,
-    );
-    updateBarks(
-      barks,
-      comic,
-      { zombies: city.zombies, npcs, survivors, player },
-      dt,
-    );
-    frameState.insideB = playerInside(city, player);
-    frameState.stairsNear = false;
-    frameState.windowNear = null;
-    if (player.level === 0) {
-      const bcx = Math.floor(player.x / 16),
-        bcy = Math.floor(player.y / 16);
-      for (let dy = -1; dy <= 1; dy++)
-        for (let dx = -1; dx <= 1; dx++) {
-          const cell = city.buildingGrid?.get(bcx + dx + "," + (bcy + dy));
-          if (!cell) continue;
-          for (const b of cell) {
-            if (!b.floors) continue;
-            const broken = city.brokenWindows.get(b.id);
-            for (const w of groundWindows(b)) {
-              const key = w.face + ":" + w.u;
-              if (Math.hypot(player.x - w.x, player.y - w.y) < 1.5) {
-                frameState.windowNear = {
-                  bid: b.id,
-                  key,
-                  face: w.face,
-                  x: w.x,
-                  y: w.y,
-                  broken: !!broken?.has(key),
-                };
-              }
-            }
-          }
-        }
-    }
-    if (frameState.insideB) {
-      const ib = frameState.insideB,
-        it = getInterior(city, ib);
-      if (it.stairs) {
-        const sx = ib.x + it.stairs.x + it.stairs.w / 2,
-          sy = ib.y + it.stairs.y + it.stairs.h / 2;
-        frameState.stairsNear = Math.hypot(player.x - sx, player.y - sy) < 2.2;
-      }
-    }
-    cam.x += (player.x - cam.x) * Math.min(1, dt * 6);
-    cam.y += (player.y - cam.y) * Math.min(1, dt * 6);
-    renderWorld(renderPayload(aim, night, t));
-    for (const a of ashP) {
-      a.x -= (3 + a.layer * 5) * dt * (1 + 0.3 * Math.sin(t / 900 + a.p));
-      a.y += (9 + a.layer * 7) * dt;
-      if (a.y > H + 4 || a.x < -4) {
-        a.x = Math.random() * (W + 40);
-        a.y = -4;
-      }
-    }
-    // экран смерти
-    if (combat.dead && !deathShown) {
-      deathShown = true;
-      stats.deaths++;
-      platform.submitScores({ day: survival.day, kills: combat.kills });
-      deathLost = deathPenalty(inv.slots);
-      audio.play("death");
-      audio.engineStop();
-      hud.showDeath({
-        day: survival.day,
-        kills: combat.kills,
-        distance: stats.distance,
-        arrowsFired: stats.arrowsFired,
-        itemsLooted: stats.itemsLooted,
-        deaths: stats.deaths,
-        lost: deathLost,
-        home: story.home.unlocked,
-        onRespawn: doRespawn,
-      });
-    }
-    const ms = performance.now() - t0;
-    msLast = ms;
-    msE += (ms - msE) * 0.06;
-    fpsE += (1 / Math.max(dt, 1e-4) - fpsE) * 0.06;
-    saveT -= dt;
-    if (saveT <= 0 && !combat.dead) {
-      saveT = 15;
-      doSave();
-    }
-    hud.update(hudState());
-    objectiveUI.update(objectiveState(quests, ALL_QUESTS, objectiveHint()));
-    map.update(dt, mapState());
-    if (settings.debug)
-      hud.updateDebug({
-        fps: fpsE,
-        ms: msE,
-        draws: R.drawCalls,
-        chunks: R.chunkCache.size,
-        seed,
-        size: city.SIZE,
-        buildings: city.buildings.length,
-        zombies: city.zombies.length,
-      });
-  }
-
-  function frame(t) {
-    try {
-      tick(t);
-    } catch (err) {
-      fatal(err);
-      return;
-    }
-    requestAnimationFrame(frame);
-  }
+  // игровой цикл (этап 91): tick/frame живут в loop.js; разделяемое
+  // изменяемое состояние — через геттеры/сеттеры, остальное — ссылками
+  const loop = createLoop({
+    audio,
+    combat,
+    survival,
+    player,
+    city,
+    inv,
+    loot,
+    skills,
+    quests,
+    camps,
+    base,
+    story,
+    stats,
+    npcs,
+    survivors,
+    veh,
+    comic,
+    barks,
+    levelFx,
+    cam,
+    keys,
+    frameState,
+    interactions,
+    ui,
+    hud,
+    menu,
+    map,
+    campaign,
+    documentReader,
+    objectiveUI,
+    settings,
+    platform,
+    ashP,
+    R,
+    seed,
+    ALL_QUESTS,
+    getMods: () => mods,
+    setMods: (v) => (mods = v),
+    getSearch: () => search,
+    setSearch: (v) => (search = v),
+    setLootOpen: (v) => (lootOpen = v),
+    getDeathShown: () => deathShown,
+    setDeathShown: (v) => (deathShown = v),
+    getDeathLost: () => deathLost,
+    setDeathLost: (v) => (deathLost = v),
+    isPaused: () => paused,
+    getW: () => W,
+    getH: () => H,
+    darknessFor,
+    say,
+    isSimulationPaused,
+    isTutorialCraft,
+    reportGameplay,
+    aimPoint,
+    renderWorld,
+    renderPayload,
+    hudState,
+    objectiveState,
+    objectiveHint,
+    mapState,
+    modifiers,
+    removeItem,
+    countItem,
+    toast,
+    openContainer,
+    questEvent,
+    skillXp,
+    updateVehicle,
+    updatePlayer,
+    updateSurvival,
+    campsNewDay,
+    baseNewDay,
+    spawnZombie,
+    baseRaid,
+    updateZombies,
+    registerInterior,
+    nearestContainer,
+    containerItems,
+    updateInteractionTarget,
+    updateLevelUp,
+    showLevelUpBanner,
+    updateComic,
+    updateCombat,
+    updateBarks,
+    playerInside,
+    getInterior,
+    groundWindows,
+    deathPenalty,
+    doSave,
+    doRespawn,
+    fatal,
+  });
 
   // вступление только для новой игры: монолог Дэна с портретом, мир на паузе;
   // intro=0 — служебный флаг для e2e, где вступление не нужно
@@ -1552,7 +1268,7 @@ export async function boot() {
   await step(1, "Район проснулся. Удачи!");
   loading.done();
   platform.loadingReady();
-  requestAnimationFrame(frame);
+  requestAnimationFrame(loop.frame);
 }
 
 boot().catch(fatal);

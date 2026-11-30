@@ -2,6 +2,69 @@
 // DOM-интерфейс отделён от цикла; отрисовка мира сюда не вмешивается.
 import { iconHtml } from "../render/icons.js";
 import { ITEMS } from "../data/items.js";
+import { WEAPONS, weaponDef } from "../data/weapons.js";
+import { countItem } from "../systems/inventory.js";
+import { clockText } from "../systems/survival.js";
+import { noiseProfile } from "../systems/stealth.js";
+import { fuelText } from "../systems/vehicles.js";
+import { campNear, campDef } from "../systems/camps.js";
+import { followingSurvivor } from "../systems/survivors.js";
+
+// Сборщик состояния HUD (этап 91: перенесено из main.js без изменения
+// поведения). deps: combat, survival, inv, player, veh, camps, survivors,
+// sideHudText (колбэк текста побочной миссии).
+export function buildHudState(deps) {
+  const { combat, survival, inv, player, veh, camps, survivors, sideHudText } =
+    deps;
+  const nc = campNear(camps, player.x, player.y);
+  const companion =
+    followingSurvivor(survivors) ||
+    survivors.find(
+      (s) =>
+        s.state === "waiting" &&
+        !s.hidden &&
+        Math.hypot(s.x - player.x, s.y - player.y) < 4,
+    );
+  return {
+    hp: combat.playerHp,
+    maxHp: combat.playerMaxHp,
+    hunger: survival.hunger,
+    clock: clockText(survival),
+    arrows: countItem(inv, "arrow"),
+    story: sideHudText(),
+    weapons: [
+      { key: 1, id: "bow" },
+      { key: 2, id: "bat" },
+      { key: 3, id: "knife" },
+      { key: 4, id: "molotov" },
+    ].map((w) => ({
+      ...w,
+      name: WEAPONS[w.id].name,
+      kind: WEAPONS[w.id].kind,
+      count: countItem(inv, w.id),
+      owned:
+        w.id === "bow" || countItem(inv, w.id) > 0 || player.weapon === w.id,
+      active: player.weapon === w.id,
+    })),
+    fists: player.weapon === "fists",
+    torch: player.torch,
+    torchT: player.torchT || 0,
+    inCar: veh.inCar,
+    speed: veh.inCar ? veh.inCar.v : 0,
+    fuel: veh.inCar ? fuelText(veh.inCar) : "",
+    level: player.level,
+    cans: countItem(inv, "can"),
+    meds: countItem(inv, "meds"),
+    camp: nc ? campDef(nc).name : null,
+    noArrows: combat.noArrowsT > 0,
+    weapon: weaponDef(player.weapon),
+    stamina: player.stamina ?? 100,
+    exhausted: player.exhausted,
+    infected: player.infected,
+    stealth: noiseProfile(player),
+    companion,
+  };
+}
 
 export function createHud({ hudRoot, toastsRoot, debugRoot, deathRoot }) {
   hudRoot.innerHTML = `

@@ -7,6 +7,56 @@ import {
   goalDone,
   goalText,
 } from "../systems/quests.js";
+import { ALL_QUESTS } from "../data/quests.js";
+import { CONTAINER_NAMES } from "../systems/loot.js";
+import { ITEMS } from "../data/items.js";
+import { WEAPONS } from "../data/weapons.js";
+
+// Контекстная подсказка действия для текущего этапа миссии (этап 91:
+// перенесено из main.js без изменения поведения).
+// ctx: quests, player, npcs, interactions, frameState.
+export function buildObjectiveHint(ctx) {
+  const { quests, player, npcs, interactions, frameState } = ctx;
+  const q = mainQuest(quests, ALL_QUESTS);
+  if (!q) return "";
+  const stage = currentStage(quests, q);
+  const prog = questProgress(quests, q.id);
+  const g = (stage?.goals || []).find((k) => !goalDone(k, prog));
+  if (!g) return "";
+  const label = g.label || goalText(g, prog);
+  if (g.type === "search") {
+    const target = frameState.interaction;
+    return target?.kind === "loot"
+      ? `E — обыскать: ${CONTAINER_NAMES[target.value.kind] || "ящик"}`
+      : `Обыщи: ${label} (маркер ведёт)`;
+  }
+  if (g.type === "craft")
+    return `C — крафт: ${g.label || ITEMS[g.target]?.name || g.target}`;
+  if (g.type === "talk") {
+    const target = frameState.interaction;
+    return target?.kind === "npc"
+      ? `E — говорить: ${target.value.name}`
+      : `Найди: ${label} (маркер ведёт)`;
+  }
+  if (g.type === "interact" || g.type === "repair")
+    return interactions.nearest
+      ? `E — ${interactions.nearest.name}`
+      : `Найди: ${label} (маркер ведёт)`;
+  if (g.type === "visit") return `Иди к маркеру: ${label}`;
+  if (g.type === "deliver")
+    return `Отнеси: ${label}${
+      g.npc ? ` → ${npcs.find((n) => n.id === g.npc)?.name || g.npc}` : ""
+    }`;
+  if (g.type === "practice") {
+    const key = { bow: 1, bat: 2, knife: 3 }[g.target];
+    const wn = WEAPONS[g.target]?.name || g.target;
+    const act = g.target === "bow" ? "зажми ЛКМ и отпусти" : "ЛКМ — удар";
+    return player.weapon === g.target
+      ? `${act} по мишени`
+      : `${key} — ${wn}, затем ${act} по мишени`;
+  }
+  return label;
+}
 
 export function objectiveState(quests, defs, hint) {
   const q = mainQuest(quests, defs);
