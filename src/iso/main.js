@@ -102,6 +102,7 @@ import {
   createSurvival,
   darknessFor,
   updateSurvival,
+  nightInflux,
   useConsumable,
 } from "./systems/survival.js";
 import {
@@ -1004,6 +1005,19 @@ export async function boot() {
     if (survivors.some((s) => s.state === "following") || siege.active) {
       toast("Сейчас нельзя спать: кто-то идёт за тобой или идёт осада.");
       return;
+    }
+    // сон не пропускает ночные угрозы (этап 97): если окно 21:00 текущего дня
+    // ещё не сработало, прогоняем приток/рейд/Матку — просыпаемся к последствиям
+    if (survival.lastSiegeDay < survival.day) {
+      nightInflux(survival, city, player);
+      const n = baseRaid(base, city, survival.day);
+      if (n > 0) toast(`Рейд на базу: ${n} зомби!`, true);
+      if (survival.pendingBoss) {
+        const p = survival.pendingBoss;
+        survival.pendingBoss = null;
+        spawnZombie(city, p.x, p.y, "boss");
+        toast("Матка пришла к больнице. Она зовёт подкрепление...", true);
+      }
     }
     const nextDay = survival.tod >= 6;
     if (nextDay) {

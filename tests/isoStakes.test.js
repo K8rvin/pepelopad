@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest";
 import {
   createSurvival,
   updateSurvival,
+  nightInflux,
   useConsumable,
 } from "../src/iso/systems/survival.js";
 import { createCombat } from "../src/iso/systems/combat.js";
@@ -87,5 +88,48 @@ describe("ремонт машины", () => {
     );
     expect(ok).toBe(0);
     expect(car.hp).toBe(10);
+  });
+});
+
+describe("ночные угрозы не пропускаются (этап 97)", () => {
+  const nightCity = () => ({
+    zombies: [],
+    buildings: [],
+    SIZE: 100,
+    solidGrid: new Map(),
+  });
+  const player = { x: 50, y: 50, infected: false };
+
+  it("nightInflux спавнит группу и отмечает день; до 5-го дня без Матки", () => {
+    const c = nightCity();
+    const S = createSurvival();
+    S.day = 2;
+    nightInflux(S, c, player);
+    expect(S.lastSiegeDay).toBe(2);
+    expect(c.zombies.length).toBeGreaterThan(0);
+    expect(S.pendingBoss).toBeNull();
+    expect(S.bossDone).toBe(false);
+  });
+
+  it("на 5-й день nightInflux ставит Матку (pendingBoss + bossDone)", () => {
+    const c = nightCity();
+    const S = createSurvival();
+    S.day = 5;
+    nightInflux(S, c, player);
+    expect(S.bossDone).toBe(true);
+    expect(S.pendingBoss).toBeTruthy();
+  });
+
+  it("окно 21:00 срабатывает один раз за день (защита от двойного притока)", () => {
+    const c = nightCity();
+    const S = createSurvival();
+    S.day = 2;
+    S.tod = 21.05;
+    const C = createCombat();
+    updateSurvival(S, C, player, c, createInventory(4), 0);
+    const first = c.zombies.length;
+    expect(first).toBeGreaterThan(0);
+    updateSurvival(S, C, player, c, createInventory(4), 0);
+    expect(c.zombies.length).toBe(first);
   });
 });

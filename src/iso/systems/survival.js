@@ -57,27 +57,32 @@ export function updateSurvival(S, combat, player, city, inv, dt, mods = null) {
   }
   // ночной приток: в 21:00 вокруг игрока спавнится группа (тип по дню),
   // мёртвые переиспользуются — популяция не растёт бесконечно
-  if (S.tod >= 21 && S.tod < 21.1 && S.lastSiegeDay < S.day) {
-    S.lastSiegeDay = S.day;
-    const r = mulberry32(S.day * 7919 + 17);
-    const n = Math.min(10, 3 + S.day);
-    for (let i = 0; i < n; i++) {
-      const ang = r() * Math.PI * 2,
-        d = 25 + r() * 35;
-      const x = clamp(player.x + Math.cos(ang) * d, 2, city.SIZE - 2),
-        y = clamp(player.y + Math.sin(ang) * d, 2, city.SIZE - 2);
-      if (solidRectAt(city, x, y, 0.5)) continue;
-      const z = spawnZombie(city, x, y, nightType(S.day, r()));
-      if (z) alertZombie(z, player.x, player.y, 10);
-    }
-    // Матка приходит на 5-й день к больнице
-    if (S.day >= 5 && !S.bossDone) {
-      S.bossDone = true;
-      const b = city.buildings.find((k) => k.poi === "Больница");
-      S.pendingBoss = b
-        ? { x: b.x + (b.doorU ?? b.w / 2), y: b.y + b.h + 2 }
-        : { x: player.x + 30, y: player.y + 30 };
-    }
+  if (S.tod >= 21 && S.tod < 21.1 && S.lastSiegeDay < S.day)
+    nightInflux(S, city, player);
+}
+
+// Ночной приток + приход Матки (этап 97: вынесено, чтобы сон не пропускал
+// угрозы — sleepAtHome вызывает это, если окно 21:00 ещё не сработало).
+export function nightInflux(S, city, player) {
+  S.lastSiegeDay = S.day;
+  const r = mulberry32(S.day * 7919 + 17);
+  const n = Math.min(10, 3 + S.day);
+  for (let i = 0; i < n; i++) {
+    const ang = r() * Math.PI * 2,
+      d = 25 + r() * 35;
+    const x = clamp(player.x + Math.cos(ang) * d, 2, city.SIZE - 2),
+      y = clamp(player.y + Math.sin(ang) * d, 2, city.SIZE - 2);
+    if (solidRectAt(city, x, y, 0.5)) continue;
+    const z = spawnZombie(city, x, y, nightType(S.day, r()));
+    if (z) alertZombie(z, player.x, player.y, 10);
+  }
+  // Матка приходит на 5-й день к больнице
+  if (S.day >= 5 && !S.bossDone) {
+    S.bossDone = true;
+    const b = city.buildings.find((k) => k.poi === "Больница");
+    S.pendingBoss = b
+      ? { x: b.x + (b.doorU ?? b.w / 2), y: b.y + b.h + 2 }
+      : { x: player.x + 30, y: player.y + 30 };
   }
 }
 
