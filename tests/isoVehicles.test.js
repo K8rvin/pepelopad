@@ -14,7 +14,14 @@ import {
   enterCar,
   exitCar,
   updateVehicle,
+  refuelCar,
 } from "../src/iso/systems/vehicles.js";
+import {
+  createInventory,
+  addItem,
+  countItem,
+  removeItem,
+} from "../src/iso/systems/inventory.js";
 
 // минимальный пустой город: без зданий/машин/зомби/препятствий, только земля
 function emptyCity(seed = 1) {
@@ -302,5 +309,35 @@ describe("iso-машины: вождение", () => {
     expect(rects.length).toBeGreaterThan(0);
     expect(rects[0].x).toBeCloseTo(car.x);
     expect(rects[0].y).toBeCloseTo(car.y);
+  });
+});
+
+describe("заправка: refuelCar с привязанными колбэками инвентаря", () => {
+  const bound = (inv) => [
+    (id) => countItem(inv, id),
+    (id, n) => removeItem(inv, id, n),
+  ];
+
+  it("переливает ровно столько, сколько помещается в бак", () => {
+    const car = { fuel: 38 };
+    const inv = createInventory(4);
+    addItem(inv, "fuel", 5);
+    const lit = refuelCar(car, ...bound(inv));
+    expect(lit).toBe(2); // TANK 40 − 38
+    expect(car.fuel).toBe(40);
+    expect(countItem(inv, "fuel")).toBe(3);
+  });
+
+  it("без бензина или с полным баком — ноль, инвентарь не трогается", () => {
+    const empty = createInventory(4);
+    expect(refuelCar({ fuel: 5 }, ...bound(empty))).toBe(0);
+    const inv = createInventory(4);
+    addItem(inv, "fuel", 2);
+    expect(refuelCar({ fuel: 40 }, ...bound(inv))).toBe(0);
+    expect(countItem(inv, "fuel")).toBe(2);
+  });
+
+  it("сигнатура совпадает с repairCar: (car, countItem, removeItem)", () => {
+    expect(refuelCar.length).toBe(3);
   });
 });

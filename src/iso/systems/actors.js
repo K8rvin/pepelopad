@@ -129,6 +129,20 @@ export function spawnZombie(city, x, y, type = "walker") {
   z.level = 0;
   z.homeX = x;
   z.homeY = y;
+  // полный сброс «прошлой жизни»: иначе воскрешённый зомби появляется
+  // со стрелами в теле, в огне, в кадре урона и со сломанной стадностью
+  z.hurtT = 0;
+  z.attackT = 0;
+  z.attackTarget = null;
+  z.burnT = 0;
+  z.arrows = null;
+  z.stuck = 0;
+  z.detourT = 0;
+  z.face = 1;
+  z.dir = "right";
+  z.moving = false;
+  z.summonCd = null;
+  z.propagated = false;
   return z;
 }
 

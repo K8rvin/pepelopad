@@ -65,6 +65,40 @@ describe("типы зомби: данные и спавн", () => {
     expect(city.zombies.length).toBe(ZOMBIE_CAP);
     expect(spawnZombie(city, 5, 5, "walker")).toBeNull();
   });
+
+  it("переиспользованный зомби чист: без стрел, огня, урона и старой стадии", () => {
+    const city = emptyCity();
+    const a = spawnZombie(city, 10, 10, "walker");
+    // «прошлая жизнь»: урон, атака, огонь, стрелы, застревание, призыв
+    a.hurtT = 0.3;
+    a.attackT = 0.45;
+    a.attackTarget = "player";
+    a.burnT = 0.8;
+    a.arrows = [{ t: 0, ttl: 6 }];
+    a.stuck = 2;
+    a.detourT = 1;
+    a.face = -1;
+    a.dir = "left";
+    a.moving = true;
+    a.summonCd = 3;
+    a.propagated = true;
+    a.dead = true;
+    const b = spawnZombie(city, 20, 20, "runner");
+    expect(b).toBe(a);
+    expect(b.hurtT).toBe(0);
+    expect(b.attackT).toBe(0);
+    expect(b.attackTarget).toBeNull();
+    expect(b.burnT).toBe(0);
+    expect(b.arrows).toBeNull();
+    expect(b.stuck).toBe(0);
+    expect(b.detourT).toBe(0);
+    expect(b.face).toBe(1);
+    expect(b.dir).toBe("right");
+    expect(b.moving).toBe(false);
+    expect(b.summonCd).toBeNull();
+    expect(b.propagated).toBe(false);
+    expect(b.alertT).toBe(0);
+  });
 });
 
 describe("стадность: тревога распространяется по соседям", () => {

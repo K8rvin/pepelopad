@@ -37,7 +37,7 @@ export function updateSurvival(S, combat, player, city, inv, dt, mods = null) {
     S.tod -= 24;
     S.day++;
   }
-  // голод: 100 за сутки; на нуле — ВРЕМЕННО без смерти (до балансировки еды)
+  // голод: 100 за сутки; на нуле — истощение 1.5 hp/с (ставки ниже)
   S.hunger = Math.max(0, S.hunger - ((dt * 100) / 1440) * (mods?.hungerK ?? 1));
   // сытому (голод > 50) здоровье потихоньку восстанавливается
   if (S.hunger > 50 && !combat.dead && combat.playerHp > 0)

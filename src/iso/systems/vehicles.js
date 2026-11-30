@@ -252,11 +252,12 @@ export function repairCar(car, countItem, removeItem) {
 }
 
 // заправка из инвентаря: перелить fuel-предметы в бак. Возвращает литры или 0.
-export function refuelCar(car, inv, countItem, removeItem) {
-  const have = countItem(inv, "fuel");
+// countItem/removeItem — уже привязанные к инвентарю (как в repairCar).
+export function refuelCar(car, countItem, removeItem) {
+  const have = countItem("fuel");
   if (!have || car.fuel >= TANK) return 0;
   const take = Math.min(have, TANK - car.fuel);
-  removeItem(inv, "fuel", take);
+  removeItem("fuel", take);
   car.fuel += take;
   return take;
 }

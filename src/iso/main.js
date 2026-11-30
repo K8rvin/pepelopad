@@ -989,7 +989,6 @@ export async function boot() {
       if (car && !car.wreck) {
         const lit = refuelCar(
           car,
-          inv,
           (id) => countItem(inv, id),
           (id, n) => removeItem(inv, id, n),
         );
