@@ -13,7 +13,7 @@ import {
   fuelText,
   openTrunk,
 } from "./systems/vehicles.js";
-import { PITCH } from "./world/cityGen.js";
+import { PITCH, GEN_VERSION } from "./world/cityGen.js";
 import { createCity, buildSolidIndex } from "./world/cityGen.js";
 import { loadAssets, SPRTEX } from "./render/assets.js";
 import { makeGroundSet } from "./render/tiles.js";
@@ -400,6 +400,12 @@ export async function boot() {
         survivors,
         siege,
       });
+      // раскладка мира изменилась: дельты сброшены, игрок возвращается к спавну
+      if (data.genVersion !== GEN_VERSION) {
+        player.x = startX;
+        player.y = startY;
+        player.level = 0;
+      }
       buildSolidIndex(city);
       loaded = true;
     }

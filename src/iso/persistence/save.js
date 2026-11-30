@@ -2,7 +2,7 @@ import { restoreSkills } from "../systems/skills.js";
 import { createStats } from "../systems/stats.js";
 import { createQuests } from "../systems/quests.js";
 import { syncBaseBuilding } from "../systems/base.js";
-import { PITCH } from "../world/cityGen.js";
+import { PITCH, GEN_VERSION } from "../world/cityGen.js";
 
 const SKEY = "pepelopad_city_v6";
 const OLD_KEYS = [
@@ -33,6 +33,7 @@ export function saveGame({
   const data = {
     v: 6,
     savedAt: Date.now(),
+    genVersion: GEN_VERSION,
     seed: city.seed,
     nb: city.nb,
     survival: {
@@ -247,6 +248,10 @@ export function applySave(
     siege,
   },
 ) {
+  // мировые дельты привязаны к индексам генерации: при несовпадении версии
+  // раскладки (или старом сейве без штампа) мир остаётся свежесгенерированным,
+  // прогресс игрока сохраняется; позицию сбрасывает main.js (этап 87)
+  const worldOk = data.genVersion === GEN_VERSION;
   survival.day = data.survival.day;
   survival.tod = data.survival.tod;
   survival.hunger = data.survival.hunger;
@@ -266,7 +271,7 @@ export function applySave(
   player.infected = !!data.player.infected;
   inv.slots = data.inv;
   inv.size = data.inv.length;
-  loot.opened = new Map(data.opened);
+  loot.opened = worldOk ? new Map(data.opened) : new Map();
   if (quests && data.quests) {
     if (data.quests.states) Object.assign(quests, createQuests(data.quests));
     else {
@@ -340,44 +345,46 @@ export function applySave(
     siege.attempts = data.siege.attempts || 0;
     siege.gate = null;
   }
-  for (const [i, saved] of (data.zombies || []).entries()) {
-    const zombie = city.zombies[i];
-    if (!zombie) continue;
-    zombie.x = saved.x;
-    zombie.y = saved.y;
-    zombie.hp = saved.hp;
-    zombie.dead = saved.dead;
-    zombie.type = saved.type || "walker";
-    zombie.level = saved.level || 0;
-    zombie.questGroup = saved.questGroup || null;
-    zombie.siege = !!saved.siege;
-    zombie.tx = saved.x;
-    zombie.ty = saved.y;
+  if (worldOk) {
+    for (const [i, saved] of (data.zombies || []).entries()) {
+      const zombie = city.zombies[i];
+      if (!zombie) continue;
+      zombie.x = saved.x;
+      zombie.y = saved.y;
+      zombie.hp = saved.hp;
+      zombie.dead = saved.dead;
+      zombie.type = saved.type || "walker";
+      zombie.level = saved.level || 0;
+      zombie.questGroup = saved.questGroup || null;
+      zombie.siege = !!saved.siege;
+      zombie.tx = saved.x;
+      zombie.ty = saved.y;
+    }
+    if (data.cars)
+      data.cars.forEach((saved, i) => {
+        const car = city.cars[i];
+        if (!car) return;
+        car.fuel = saved.fuel;
+        car.hp = saved.hp;
+        car.heading = saved.heading;
+        car.x = saved.x;
+        car.y = saved.y;
+        if (saved.trunk)
+          car.trunk = { slots: saved.trunk, size: saved.trunk.length };
+      });
+    if (data.windows)
+      for (const [key, values] of data.windows)
+        city.brokenWindows.set(Number(key), new Set(values));
+    if (data.wrecked)
+      for (const key of [
+        "lamps",
+        "fences",
+        "containers",
+        "barrels",
+        "benches",
+        "tires",
+      ])
+        for (const index of data.wrecked[key] || [])
+          if (city[key][index]) city[key][index].dead = true;
   }
-  if (data.cars)
-    data.cars.forEach((saved, i) => {
-      const car = city.cars[i];
-      if (!car) return;
-      car.fuel = saved.fuel;
-      car.hp = saved.hp;
-      car.heading = saved.heading;
-      car.x = saved.x;
-      car.y = saved.y;
-      if (saved.trunk)
-        car.trunk = { slots: saved.trunk, size: saved.trunk.length };
-    });
-  if (data.windows)
-    for (const [key, values] of data.windows)
-      city.brokenWindows.set(Number(key), new Set(values));
-  if (data.wrecked)
-    for (const key of [
-      "lamps",
-      "fences",
-      "containers",
-      "barrels",
-      "benches",
-      "tires",
-    ])
-      for (const index of data.wrecked[key] || [])
-        if (city[key][index]) city[key][index].dead = true;
 }

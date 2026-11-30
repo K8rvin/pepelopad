@@ -15,6 +15,7 @@ import {
   createCity,
   buildSolidIndex,
   PITCH,
+  GEN_VERSION,
 } from "../src/iso/world/cityGen.js";
 
 // localStorage-мок (node-окружение vitest), как в isoSkills.test.js
@@ -303,5 +304,49 @@ describe("сейв v6: round-trip мировых дельт и прогресс�
     expect(data.v).toBe(6);
     expect(localStorage.getItem("pepelopad_city_v6")).toBeTruthy();
     expect(loadGameData().seed).toBe(11);
+  });
+});
+
+describe("genVersion: совместимость раскладки мира (этап 87)", () => {
+  it("saveGame штампует текущую версию генерации", () => {
+    const data = saveGame(worldStub(emptyCity()));
+    expect(data.genVersion).toBe(GEN_VERSION);
+  });
+
+  it("чужая версия: прогресс сохраняется, мировые дельты не восстанавливаются", () => {
+    const city = createCity(11, 1);
+    city.zombies[0].hp = 13;
+    city.cars[0].fuel = 12;
+    city.lamps[0].dead = true;
+    city.brokenWindows.set(1, new Set(["S:4"]));
+    const world = worldStub(city);
+    world.loot.opened.set("dn0", [{ id: "can", n: 1 }]);
+    world.survival.day = 4;
+    world.skills.skills.archery.level = 2;
+    const data = saveGame(world);
+    data.genVersion = GEN_VERSION + 999;
+    localStorage.setItem("pepelopad_city_v6", JSON.stringify(data));
+
+    const fresh = createCity(11, 1);
+    const world2 = worldStub(fresh);
+    applySave(loadGameData(), world2);
+    expect(world2.survival.day).toBe(4);
+    expect(world2.skills.skills.archery.level).toBe(2);
+    expect(fresh.zombies[0].hp).not.toBe(13);
+    expect(fresh.cars[0].fuel).not.toBe(12);
+    expect(fresh.lamps[0].dead).toBeFalsy();
+    expect(fresh.brokenWindows.has(1)).toBe(false);
+    expect(world2.loot.opened.size).toBe(0);
+  });
+
+  it("старый сейв без штампа ведёт себя как несовпадение версии", () => {
+    const city = createCity(11, 1);
+    city.zombies[0].hp = 13;
+    const data = saveGame(worldStub(city));
+    delete data.genVersion;
+    localStorage.setItem("pepelopad_city_v6", JSON.stringify(data));
+    const fresh = createCity(11, 1);
+    applySave(loadGameData(), worldStub(fresh));
+    expect(fresh.zombies[0].hp).not.toBe(13);
   });
 });
