@@ -24,7 +24,7 @@ function nearPlayer(actor, player) {
 
 function sameSpace(city, actor, z) {
   return (
-    (actor.level || 0) === (z.level || 0) &&
+    (actor.floor || 0) === (z.floor || 0) &&
     buildingAtPoint(city, actor.x, actor.y) === buildingAtPoint(city, z.x, z.y)
   );
 }

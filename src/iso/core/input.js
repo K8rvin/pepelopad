@@ -215,14 +215,14 @@ export function attachInput(deps) {
     // лестница вниз
     if (e.code === "KeyX" && !combat.dead) {
       const ib = frameState.insideB;
-      if (ib && player.level > 0) {
+      if (ib && player.floor > 0) {
         const it = getInterior(city, ib);
         if (it.stairs) {
           const sx = ib.x + it.stairs.x + it.stairs.w / 2,
             sy = ib.y + it.stairs.y + it.stairs.h / 2;
           if (Math.hypot(player.x - sx, player.y - sy) < 2.2) {
-            player.level--;
-            toast(`Спустился на этаж ${player.level + 1}`);
+            player.floor--;
+            toast(`Спустился на этаж ${player.floor + 1}`);
           }
         }
       }
@@ -356,9 +356,9 @@ export function attachInput(deps) {
         const target = updateInteractionTarget(nearC);
         if (target?.kind === "stairs") {
           const ib = target.value.building;
-          if (player.level < ib.floors - 1) {
-            player.level++;
-            toast(`Поднялся на этаж ${player.level + 1}`);
+          if (player.floor < ib.floors - 1) {
+            player.floor++;
+            toast(`Поднялся на этаж ${player.floor + 1}`);
           } else toast("Выше некуда");
         } else if (target?.kind === "object") {
           beginStoryInteraction(target.value);

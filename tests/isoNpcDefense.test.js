@@ -33,7 +33,7 @@ function actor(id, x, y, weapon = "axe") {
     x: x + 10,
     y: y + 10,
     r: 0.3,
-    level: 0,
+    floor: 0,
     hidden: false,
     weapon,
     face: 1,
@@ -87,7 +87,7 @@ describe("оборонительный AI", () => {
     f.city.buildingGrid.delete("0,0");
     n.y = 19.5;
     far.y = 19.5;
-    far.level = 1;
+    far.floor = 1;
     step(f, [n]);
     expect(n.defending).toBe(false);
     expect(far.hp).toBe(ZTYPES.walker.hp);
@@ -202,7 +202,7 @@ describe("агрессия зомби и баланс", () => {
     const f = fixture();
     const n = actor("gromov", 0, 0, "baton");
     const z = spawn(f.city, 0.2, 0);
-    const player = { x: 10, y: 10, level: 0 };
+    const player = { x: 10, y: 10, floor: 0 };
     updateZombies(f.city, f.city.zombies, player, 0.1, 1, false, [], [n]);
     expect(z.tx).toBe(n.x);
     expect(z.ty).toBe(n.y);

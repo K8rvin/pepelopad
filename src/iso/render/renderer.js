@@ -645,7 +645,7 @@ function collectActors({
   for (const z of zombies) {
     if (z.dead) continue;
     // зомби другого этажа не рисуем (игрок upstairs/downstairs)
-    if ((z.level || 0) !== (player.level || 0)) continue;
+    if ((z.floor || 0) !== (player.floor || 0)) continue;
     if (!vis(z.x, z.y, 40, 55)) continue;
     z._insideB = inside || buildingAtPoint(city, z.x, z.y);
     // актёр внутри чужого/закрытого здания при игроке снаружи не виден
@@ -1312,7 +1312,7 @@ export function renderWorld({
   };
   if (combat)
     for (const fire of combat.fires) {
-      if ((fire.level || 0) !== (player.level || 0)) continue;
+      if ((fire.floor || 0) !== (player.floor || 0)) continue;
       if (!vis(fire.x, fire.y, fire.radius * 40, fire.radius * 25)) continue;
       R.drawCalls += drawFirePatch(ctx, fire, toX, toY, zoom, now);
     }
@@ -1783,8 +1783,8 @@ function drawOverlayPass({
         ctx.font = `${12 * zoom}px monospace`;
         ctx.textAlign = "center";
         ctx.fillStyle = "#ffb23e";
-        const canUp = player.level < inside.floors - 1,
-          canDown = player.level > 0;
+        const canUp = player.floor < inside.floors - 1,
+          canDown = player.floor > 0;
         ctx.fillText(
           canUp && canDown
             ? "E — наверх · X — вниз"

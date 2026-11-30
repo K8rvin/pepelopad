@@ -253,7 +253,7 @@ export async function boot() {
     r: 0.35,
     pose: 0,
     animT: 0,
-    level: 0,
+    floor: 0,
     weapon: "bow",
     stamina: 100,
     exhausted: false,
@@ -381,7 +381,7 @@ export async function boot() {
       if (data.genVersion !== GEN_VERSION) {
         player.x = startX;
         player.y = startY;
-        player.level = 0;
+        player.floor = 0;
       }
       buildSolidIndex(city);
       loaded = true;

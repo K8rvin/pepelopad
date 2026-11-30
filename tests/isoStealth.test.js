@@ -29,7 +29,7 @@ function player(x, y) {
     x,
     y,
     r: 0.35,
-    level: 0,
+    floor: 0,
     moving: false,
     sprinting: false,
     crouched: false,
@@ -87,7 +87,7 @@ describe("прямая видимость", () => {
     const inside = player(45, 45);
     expect(hasLineOfSight(city, outside, inside)).toBe(false);
     expect(hasLineOfSight(city, inside, player(45, 55))).toBe(true);
-    expect(hasLineOfSight(city, inside, { ...player(45, 55), level: 1 })).toBe(
+    expect(hasLineOfSight(city, inside, { ...player(45, 55), floor: 1 })).toBe(
       false,
     );
   });

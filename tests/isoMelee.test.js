@@ -23,7 +23,7 @@ const z = (x, y, hp = 70) => ({
   hp,
   dead: false,
   type: "walker",
-  level: 0,
+  floor: 0,
 });
 
 describe("оружие: данные", () => {
@@ -42,7 +42,7 @@ describe("ближний удар", () => {
     const c = city([z(1.5, 0)]);
     const hits = meleeAttack(
       C,
-      { x: 0, y: 0, level: 0 },
+      { x: 0, y: 0, floor: 0 },
       { x: 2, y: 0 },
       c,
       WEAPONS.bat,
@@ -53,7 +53,7 @@ describe("ближний удар", () => {
     expect(C.swingT).toBeGreaterThan(0);
     // повтор сразу — кулдаун
     expect(
-      meleeAttack(C, { x: 0, y: 0, level: 0 }, { x: 2, y: 0 }, c, WEAPONS.bat),
+      meleeAttack(C, { x: 0, y: 0, floor: 0 }, { x: 2, y: 0 }, c, WEAPONS.bat),
     ).toBe(0);
   });
   it("добивает слабого зомби и вызывает onKill('melee')", () => {
@@ -61,7 +61,7 @@ describe("ближний удар", () => {
     let src = null;
     C.onKill = (s) => (src = s);
     const c = city([{ ...z(1.2, 0, 10), type: "runner", face: -1 }]);
-    meleeAttack(C, { x: 0, y: 0, level: 0 }, { x: 2, y: 0 }, c, WEAPONS.bat);
+    meleeAttack(C, { x: 0, y: 0, floor: 0 }, { x: 2, y: 0 }, c, WEAPONS.bat);
     expect(c.zombies[0].dead).toBe(true);
     expect(C.kills).toBe(1);
     expect(src).toBe("melee");
@@ -79,7 +79,7 @@ describe("ближний удар", () => {
     const c = city([inside, outside]);
     const hits = meleeAttack(
       C,
-      { x: 0, y: 0, level: 0 },
+      { x: 0, y: 0, floor: 0 },
       { x: 2, y: 0 },
       c,
       WEAPONS.knife,
@@ -94,7 +94,7 @@ describe("ближний удар", () => {
     const c = city([z(-1.5, 0)]);
     const hits = meleeAttack(
       C,
-      { x: 0, y: 0, level: 0 },
+      { x: 0, y: 0, floor: 0 },
       { x: 2, y: 0 },
       c,
       WEAPONS.bat,
@@ -105,7 +105,7 @@ describe("ближний удар", () => {
     const C = createCombat();
     const near = z(5, 0);
     const c = city([near]);
-    meleeAttack(C, { x: 0, y: 0, level: 0 }, { x: 2, y: 0 }, c, WEAPONS.bat);
+    meleeAttack(C, { x: 0, y: 0, floor: 0 }, { x: 2, y: 0 }, c, WEAPONS.bat);
     expect(near.alertT).toBeGreaterThan(0);
   });
   it("урон растёт с навыком ближнего боя", () => {

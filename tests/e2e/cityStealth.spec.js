@@ -60,7 +60,7 @@ test("стена скрывает игрока, открытое помещен�
     Object.assign(c.player, {
       x: b.x - 1,
       y: b.y + 2,
-      level: 0,
+      floor: 0,
       crouched: true,
       moving: false,
       sprinting: false,

@@ -159,7 +159,7 @@ describe("база в сейве v6", () => {
     const c = createCity(11, 3);
     return {
       city: c,
-      player: { x: 5, y: 6, level: 0 },
+      player: { x: 5, y: 6, floor: 0 },
       combat: { playerHp: 90, kills: 0, dead: false },
       survival: createSurvival(),
       inv: createInventory(24),

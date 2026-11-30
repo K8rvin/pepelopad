@@ -34,7 +34,7 @@ function fixture() {
   const campaign = createCampaignRuntime(
     {
       city,
-      player: { x: 118, y: 118, level: 0 },
+      player: { x: 118, y: 118, floor: 0 },
       inv,
       quests,
       story,

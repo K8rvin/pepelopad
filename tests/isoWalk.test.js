@@ -38,8 +38,8 @@ describe("походка от дистанции", () => {
   it("фаза шага растёт от пройденного пути, бег чаще ходьбы", () => {
     const city = openCity();
     const spot = openSpot(city);
-    const walk = { ...spot, r: 0.35, level: 0 };
-    const run = { ...spot, r: 0.35, level: 0 };
+    const walk = { ...spot, r: 0.35, floor: 0 };
+    const run = { ...spot, r: 0.35, floor: 0 };
     for (let i = 0; i < 60; i++) {
       updatePlayer(city, walk, { KeyD: true }, 1 / 60);
       updatePlayer(city, run, { KeyD: true, ShiftLeft: true }, 1 / 60);
@@ -54,13 +54,13 @@ describe("походка от дистанции", () => {
   it("стояние и упор в стену не анимируют походку", () => {
     const city = openCity();
     const spot = openSpot(city);
-    const p = { ...spot, r: 0.35, level: 0 };
+    const p = { ...spot, r: 0.35, floor: 0 };
     updatePlayer(city, p, {}, 1 / 60);
     expect(p.moving).toBe(false);
     expect(p.walkPh || 0).toBe(0);
     // лицом к западной стене здания: шаг вперёд заблокирован
     const b = city.buildings[0];
-    const wall = { x: b.x - 0.45, y: b.y + b.h / 2, r: 0.35, level: 0 };
+    const wall = { x: b.x - 0.45, y: b.y + b.h / 2, r: 0.35, floor: 0 };
     for (let i = 0; i < 30; i++)
       updatePlayer(city, wall, { KeyD: true }, 1 / 60);
     expect(wall.moving).toBe(false);
@@ -102,7 +102,7 @@ describe("походка от дистанции", () => {
           }
         if (ok) spot = { x, y };
       }
-    const p = { ...spot, r: 0.35, level: 0 };
+    const p = { ...spot, r: 0.35, floor: 0 };
     let flips = 0,
       last = p.face;
     const dirs = new Set();
@@ -122,7 +122,7 @@ describe("походка от дистанции", () => {
     initActors(5);
     const city = openCity();
     const spot = openSpot(city);
-    const player = { ...spot, r: 0.35, level: 0 };
+    const player = { ...spot, r: 0.35, floor: 0 };
     // зомби на проверенном свободном луче: идёт обратно к игроку по нему же
     const z = spawnZombie(
       city,

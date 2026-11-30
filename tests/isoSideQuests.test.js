@@ -18,7 +18,7 @@ import { MAIN_QUESTS } from "../src/iso/data/quests.js";
 
 function fixture(mainDone = "m04") {
   const city = createCity(11, 9);
-  const player = { x: 118, y: 118, level: 0 };
+  const player = { x: 118, y: 118, floor: 0 };
   const inv = createInventory(100);
   for (const id of ["wood", "scrap", "cloth", "can", "meds", "fuel", "part"])
     addItem(inv, id, 50);

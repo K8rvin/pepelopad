@@ -82,7 +82,7 @@ describe("багажник в сейве v6", () => {
     initVehicles(city);
     return {
       city,
-      player: { x: 5, y: 6, level: 0 },
+      player: { x: 5, y: 6, floor: 0 },
       combat: { playerHp: 90, kills: 0, dead: false },
       survival: createSurvival(),
       inv: createInventory(24),

@@ -47,7 +47,7 @@ export function saveGame({
     player: {
       x: player.x,
       y: player.y,
-      level: player.level,
+      level: player.floor,
       torch: !!player.torch,
       torchT: player.torchT || 0,
       weapon: player.weapon || "bow",
@@ -63,7 +63,7 @@ export function saveGame({
       hp: z.hp,
       dead: !!z.dead,
       type: z.type || "walker",
-      level: z.level || 0,
+      level: z.floor || 0,
       questGroup: z.questGroup || null,
       siege: !!z.siege,
     })),
@@ -127,7 +127,7 @@ export function saveGame({
           id: s.id,
           x: s.x,
           y: s.y,
-          level: s.level || 0,
+          level: s.floor || 0,
           hp: s.hp,
           state: s.state,
           campId: s.campId || null,
@@ -262,7 +262,7 @@ export function applySave(
   combat.dead = false;
   player.x = data.player.x;
   player.y = data.player.y;
-  player.level = data.player.level || 0;
+  player.floor = data.player.level || 0;
   player.torch = !!data.player.torch;
   player.torchT = data.player.torchT || 0;
   player.weapon = data.player.weapon || "bow";
@@ -329,7 +329,7 @@ export function applySave(
       if (!survivor) continue;
       survivor.x = saved.x;
       survivor.y = saved.y;
-      survivor.level = saved.level || 0;
+      survivor.floor = saved.level || 0;
       survivor.hp = saved.hp;
       survivor.state = saved.state;
       survivor.campId = saved.campId || null;
@@ -354,7 +354,7 @@ export function applySave(
       zombie.hp = saved.hp;
       zombie.dead = saved.dead;
       zombie.type = saved.type || "walker";
-      zombie.level = saved.level || 0;
+      zombie.floor = saved.level || 0;
       zombie.questGroup = saved.questGroup || null;
       zombie.siege = !!saved.siege;
       zombie.tx = saved.x;

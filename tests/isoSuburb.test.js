@@ -219,7 +219,7 @@ describe("сейв v6: миграции карты и интерьеров", () 
     const city = createCity(11, 3);
     return {
       city,
-      player: { x: 5, y: 6, level: 0 },
+      player: { x: 5, y: 6, floor: 0 },
       combat: { playerHp: 90, kills: 3, dead: false },
       survival: createSurvival(),
       inv: createInventory(24),

@@ -10,7 +10,7 @@ function setup(rng = 0) {
   B.rng = () => rng;
   B.cooldown = 0;
   const comic = createComic();
-  const player = { x: 50, y: 50, level: 0 };
+  const player = { x: 50, y: 50, floor: 0 };
   return { B, comic, player };
 }
 
@@ -18,7 +18,7 @@ const zombie = (x, y, type = "walker") => ({
   x,
   y,
   type,
-  level: 0,
+  floor: 0,
   dead: false,
   alertT: 0,
   hurtT: 0,
@@ -28,7 +28,7 @@ const npc = (id, x, y) => ({
   id,
   x,
   y,
-  level: 0,
+  floor: 0,
   hidden: false,
   state: "idle",
 });
@@ -167,7 +167,7 @@ describe("зомби: idle, кулдауны и антиповтор", () => {
     const dead = zombie(55, 50);
     dead.dead = true;
     const upstairs = zombie(55, 50);
-    upstairs.level = 1;
+    upstairs.floor = 1;
     tick(B, comic, player, { zombies: [dead, upstairs] }, 40);
     expect(comic.bubbles).toHaveLength(0);
   });

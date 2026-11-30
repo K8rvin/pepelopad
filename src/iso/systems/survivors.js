@@ -14,7 +14,7 @@ export function createSurvivors(city, saved = null) {
         ...def,
         x: old?.x ?? point.x,
         y: old?.y ?? point.y,
-        level: old?.level || 0,
+        floor: old?.floor || 0,
         r: 0.32,
         hp: old?.hp ?? def.hp ?? 60,
         maxHp: def.hp ?? 60,

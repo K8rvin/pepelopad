@@ -92,7 +92,7 @@ export function updateCombat(
       C.bowCharge + dt / (BOW_CHARGE_TIME * (mods?.chargeK ?? 1)),
     );
   // стрелы: подшаги ≤0,25 м — тонкие стены не проскакиваются за кадр
-  const level = player.level || 0;
+  const level = player.floor || 0;
   for (const a of C.arrows) {
     if (!a.alive) continue;
     const move = ARROW_SPEED * dt;
@@ -119,7 +119,7 @@ export function updateCombat(
       // зомби (колонка от ног до головы) — целимся в тело, а не в ноги
       for (const z of city.zombies) {
         if (z.dead) continue;
-        if ((z.level || 0) !== level) continue;
+        if ((z.floor || 0) !== level) continue;
         const zs = ZTYPES[z.type || "walker"].scale;
         const zx = (z.x - z.y) * (TW / 2),
           zy = (z.x + z.y) * (TH / 2);
@@ -198,7 +198,7 @@ export function updateCombat(
     let victimIsPlayer = false;
     let victimIsNpc = false;
     let distance = Infinity;
-    if (!protectedFlag && (z.level || 0) === (player.level || 0)) {
+    if (!protectedFlag && (z.floor || 0) === (player.floor || 0)) {
       victim = player;
       victimKey = "player";
       victimIsPlayer = true;
@@ -207,7 +207,7 @@ export function updateCombat(
     for (const survivor of survivors) {
       if (survivor.hidden || !["following", "waiting"].includes(survivor.state))
         continue;
-      if ((z.level || 0) !== (survivor.level || 0)) continue;
+      if ((z.floor || 0) !== (survivor.floor || 0)) continue;
       const d = Math.hypot(z.x - survivor.x, z.y - survivor.y);
       if (d < distance) {
         victim = survivor;
@@ -218,7 +218,7 @@ export function updateCombat(
       }
     }
     for (const n of npcs) {
-      if (n.hidden || (z.level || 0) !== (n.level || 0)) continue;
+      if (n.hidden || (z.floor || 0) !== (n.floor || 0)) continue;
       const d = Math.hypot(z.x - n.x, z.y - n.y);
       if (d < distance) {
         victim = n;
@@ -256,7 +256,7 @@ export function updateCombat(
         if (
           z.attackTarget === "player" &&
           !protectedFlag &&
-          (z.level || 0) === (player.level || 0)
+          (z.floor || 0) === (player.floor || 0)
         ) {
           current = player;
           currentIsPlayer = true;
@@ -266,7 +266,7 @@ export function updateCombat(
               (n) =>
                 `npc:${n.id}` === z.attackTarget &&
                 !n.hidden &&
-                (n.level || 0) === (z.level || 0),
+                (n.floor || 0) === (z.floor || 0),
             ) || null;
           currentIsNpc = !!current;
         } else {
@@ -276,7 +276,7 @@ export function updateCombat(
                 s.id === z.attackTarget &&
                 !s.hidden &&
                 ["following", "waiting"].includes(s.state) &&
-                (s.level || 0) === (z.level || 0),
+                (s.floor || 0) === (z.floor || 0),
             ) || null;
         }
         if (current) {
@@ -439,7 +439,7 @@ export function throwMolotov(C, player, aim, inv, city) {
     distance: target.distance,
     t: 0,
     duration: Math.max(0.25, target.distance / weapon.speed),
-    level: player.level || 0,
+    floor: player.floor || 0,
   });
   C.onThrow?.("molotov");
   return true;
@@ -458,7 +458,7 @@ function explodeMolotov(C, city, projectile, x, y) {
   const fire = {
     x,
     y,
-    level: projectile.level,
+    floor: projectile.floor,
     radius: weapon.radius,
     t: 0,
     duration: weapon.duration,
@@ -469,7 +469,7 @@ function explodeMolotov(C, city, projectile, x, y) {
   for (const z of city.zombies) {
     if (z.dead) continue;
     const d = Math.hypot(z.x - x, z.y - y);
-    if ((z.level || 0) === projectile.level && d <= weapon.radius + 0.3)
+    if ((z.floor || 0) === projectile.floor && d <= weapon.radius + 0.3)
       hurtZombieFire(C, z, weapon.impactDmg);
     if (!z.dead && d < weapon.noise) {
       z.tx = x;
@@ -504,7 +504,7 @@ function updateThrowables(C, city, player, dt) {
       const k = p.t / p.duration;
       const nx = p.sx + (p.tx - p.sx) * k;
       const ny = p.sy + (p.ty - p.sy) * k;
-      if (solidInteriorAt(city, nx, ny, 0.05, p.level)) {
+      if (solidInteriorAt(city, nx, ny, 0.05, p.floor)) {
         p.spent = true;
         explodeMolotov(C, city, p, p.x, p.y);
         break;
@@ -525,12 +525,12 @@ function updateThrowables(C, city, player, dt) {
     f.t = Math.min(f.duration, f.t + dt);
     while (f.nextTick <= f.t) {
       for (const z of city.zombies) {
-        if (z.dead || (z.level || 0) !== f.level) continue;
+        if (z.dead || (z.floor || 0) !== f.floor) continue;
         if (Math.hypot(z.x - f.x, z.y - f.y) <= f.radius + 0.3)
           hurtZombieFire(C, z, weapon.burnDmg);
       }
       if (
-        (player.level || 0) === f.level &&
+        (player.floor || 0) === f.floor &&
         Math.hypot(player.x - f.x, player.y - f.y) <= f.radius
       )
         hurtPlayerFire(C, player, weapon.burnDmg);
@@ -622,10 +622,10 @@ export function meleeAttack(C, player, aim, city, weapon, mods = null) {
   C.swingRange = weapon.range;
   const ang = Math.atan2(aim.y - player.y, aim.x - player.x);
   C.swingAng = ang;
-  const lvl = player.level || 0;
+  const lvl = player.floor || 0;
   let hits = 0;
   for (const z of city.zombies) {
-    if (z.dead || (z.level || 0) !== lvl) continue;
+    if (z.dead || (z.floor || 0) !== lvl) continue;
     const dx = z.x - player.x,
       dy = z.y - player.y;
     const d = Math.hypot(dx, dy);

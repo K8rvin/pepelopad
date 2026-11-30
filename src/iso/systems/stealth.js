@@ -22,8 +22,8 @@ export function noiseProfile(player) {
 }
 
 export function hasLineOfSight(city, from, to) {
-  const level = from.level || 0;
-  if (level !== (to.level || 0)) return false;
+  const level = from.floor || 0;
+  if (level !== (to.floor || 0)) return false;
   const dx = to.x - from.x,
     dy = to.y - from.y;
   const d = Math.hypot(dx, dy);

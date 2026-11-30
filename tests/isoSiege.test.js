@@ -14,7 +14,7 @@ import { createCampaignRuntime } from "../src/iso/systems/campaignRuntime.js";
 
 function finaleFixture(main = "m15") {
   const city = createCity(11, 9);
-  const player = { x: 190, y: 350, level: 0 };
+  const player = { x: 190, y: 350, floor: 0 };
   const inv = createInventory(40);
   const quests = createQuests();
   quests.states = { [main]: "active" };

@@ -53,7 +53,7 @@ function speak(B, comic, actor, state, key, lines, kind, urgent = false) {
 
 function nearPlayer(actor, player, radius) {
   return (
-    (actor.level || 0) === (player.level || 0) &&
+    (actor.floor || 0) === (player.floor || 0) &&
     Math.hypot(actor.x - player.x, actor.y - player.y) <= radius
   );
 }
@@ -117,7 +117,7 @@ function updatePerson(B, comic, actor, player, threats, dt) {
 
   const danger = threats.some(
     (z) =>
-      (z.level || 0) === (actor.level || 0) &&
+      (z.floor || 0) === (actor.floor || 0) &&
       Math.hypot(z.x - actor.x, z.y - actor.y) < 8,
   );
   const near = Math.hypot(actor.x - player.x, actor.y - player.y) < 3.6;

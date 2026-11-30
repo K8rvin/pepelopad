@@ -133,7 +133,7 @@ describe("учебная мишень", () => {
       x: target.x - 4,
       y: target.y,
       r: 0.35,
-      level: 0,
+      floor: 0,
       weapon: "bow",
     };
     const inv = createInventory(8);

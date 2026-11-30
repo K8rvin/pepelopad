@@ -33,7 +33,7 @@ function fixture() {
   const combat = createCombat();
   const siege = createSiege();
   const loot = createLoot(city);
-  const player = { x: 118, y: 118, level: 0 };
+  const player = { x: 118, y: 118, floor: 0 };
   const campaign = createCampaignRuntime(
     {
       city,

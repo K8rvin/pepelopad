@@ -277,7 +277,7 @@ export function createLoop(deps) {
       (z) =>
         !z.dead &&
         z.alertT > 0 &&
-        (z.level || 0) === (player.level || 0) &&
+        (z.floor || 0) === (player.floor || 0) &&
         Math.hypot(z.x - player.x, z.y - player.y) < 12,
     );
     if (chased && !wasChased && alertSayT <= 0 && !combat.dead) {
@@ -294,7 +294,7 @@ export function createLoop(deps) {
       aim,
       dt,
       t / 1000,
-      !!veh.inCar || player.level > 0,
+      !!veh.inCar || player.floor > 0,
       mods,
       survivors,
       npcs,
@@ -308,7 +308,7 @@ export function createLoop(deps) {
     frameState.insideB = playerInside(city, player);
     frameState.stairsNear = false;
     frameState.windowNear = null;
-    if (player.level === 0) {
+    if (player.floor === 0) {
       const bcx = Math.floor(player.x / 16),
         bcy = Math.floor(player.y / 16);
       for (let dy = -1; dy <= 1; dy++)

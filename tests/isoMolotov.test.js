@@ -17,12 +17,12 @@ import {
 import { craft } from "../src/iso/systems/craft.js";
 import { buildSolidIndex, createCity } from "../src/iso/world/cityGen.js";
 
-const playerAt = (x = 0, y = 0, level = 0) => ({ x, y, level, r: 0.35 });
-const zombieAt = (x, y, hp = 70, level = 0) => ({
+const playerAt = (x = 0, y = 0, floor = 0) => ({ x, y, floor, r: 0.35 });
+const zombieAt = (x, y, hp = 70, floor = 0) => ({
   x,
   y,
   hp,
-  level,
+  floor,
   type: "walker",
   dead: false,
 });
@@ -80,7 +80,7 @@ describe("бросок и огненная зона", () => {
     addItem(inv, "molotov", 2);
     throwAndExplode(C, city, player, inv);
     expect(countItem(inv, "molotov")).toBe(1);
-    expect(C.fires[0]).toMatchObject({ x: 4, y: 0, level: 0 });
+    expect(C.fires[0]).toMatchObject({ x: 4, y: 0, floor: 0 });
     expect(C.fires[0].duration).toBe(WEAPONS.molotov.duration);
     expect(C.throwCd).toBeGreaterThan(0);
     expect(throwMolotov(C, player, { x: 6, y: 0 }, inv, city)).toBe(false);
@@ -142,7 +142,7 @@ describe("бросок и огненная зона", () => {
     C.fires.push({
       x: 0,
       y: 0,
-      level: 0,
+      floor: 0,
       radius: WEAPONS.molotov.radius,
       t: 0,
       duration: 8,
@@ -151,7 +151,7 @@ describe("бросок и огненная зона", () => {
     });
     step(C, city, player, 0.55);
     expect(C.playerHp).toBe(100 - WEAPONS.molotov.burnDmg);
-    player.level = 1;
+    player.floor = 1;
     step(C, city, player, 0.55);
     expect(C.playerHp).toBe(100 - WEAPONS.molotov.burnDmg);
   });

@@ -27,7 +27,7 @@ function armedPlayer(x, y) {
   initCombat(5);
   C.bowDrawing = true;
   C.bowCharge = 1;
-  return { C, inv, player: { x, y, r: 0.35, level: 0 } };
+  return { C, inv, player: { x, y, r: 0.35, floor: 0 } };
 }
 
 function shoot(C, inv, player, aim, city, frames = 30) {

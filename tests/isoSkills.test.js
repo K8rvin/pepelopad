@@ -439,7 +439,7 @@ describe("сейвы v3: навыки и миграции", () => {
     city.nb = 19;
     return {
       city,
-      player: { x: 5, y: 6, level: 0 },
+      player: { x: 5, y: 6, floor: 0 },
       combat: { playerHp: 90, kills: 3, dead: false },
       survival: createSurvival(),
       inv: createInventory(24),

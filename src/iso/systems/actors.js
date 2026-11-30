@@ -30,7 +30,7 @@ export function faceDir(sdx, sdy, prevFace = 1, prevDir = "right") {
 }
 
 export function moveActor(city, a, dx, dy, throughBroken = false) {
-  const lvl = a.level || 0;
+  const lvl = a.floor || 0;
   if (!solidRectAt(city, a.x + dx, a.y, a.r, null, lvl, throughBroken))
     a.x += dx;
   if (!solidRectAt(city, a.x, a.y + dy, a.r, null, lvl, throughBroken))
@@ -126,7 +126,7 @@ export function spawnZombie(city, x, y, type = "walker") {
   z.siege = false;
   z.winding = false;
   z.attackCd = 0;
-  z.level = 0;
+  z.floor = 0;
   z.homeX = x;
   z.homeY = y;
   // полный сброс «прошлой жизни»: иначе воскрешённый зомби появляется
@@ -205,7 +205,7 @@ export function updateZombies(
       }
     }
     for (const n of npcs) {
-      if (n.hidden || (n.level || 0) !== (z.level || 0)) continue;
+      if (n.hidden || (n.floor || 0) !== (z.floor || 0)) continue;
       const nd = Math.hypot(n.x - z.x, n.y - z.y);
       if (nd < dp && nd < 18) {
         target = n;
@@ -221,13 +221,13 @@ export function updateZombies(
     if (gateForced) {
       z.tx = gate.x + gate.w / 2;
       z.ty = gate.y;
-      target = { x: z.tx, y: z.ty, level: 0 };
+      target = { x: z.tx, y: z.ty, floor: 0 };
       dp = 0;
     }
     const chaseR = night ? t.chaseNight : t.chaseDay;
     const hearing =
       target === player &&
-      (z.level || 0) === (player.level || 0) &&
+      (z.floor || 0) === (player.floor || 0) &&
       dp < stealth.noiseRadius;
     const seen =
       dp < chaseR * (target === player ? stealth.visionK : 1) &&
@@ -267,14 +267,14 @@ export function updateZombies(
       ty = z.ty;
     const zb = buildingAtPoint(city, z.x, z.y);
     const pb = buildingAtPoint(city, target.x, target.y);
-    const sameLvl = (z.level || 0) === (target.level || 0);
+    const sameLvl = (z.floor || 0) === (target.floor || 0);
     if (pb) {
       const it = getInterior(city, pb);
       // лестницы поднимают зомби за игроком даже при разных этажах
-      if (it.stairs && (target.level || 0) > (z.level || 0)) {
+      if (it.stairs && (target.floor || 0) > (z.floor || 0)) {
         const sx = pb.x + it.stairs.x + it.stairs.w / 2,
           sy = pb.y + it.stairs.y + it.stairs.h / 2;
-        if (Math.hypot(z.x - sx, z.y - sy) < 1.5) z.level = target.level;
+        if (Math.hypot(z.x - sx, z.y - sy) < 1.5) z.floor = target.floor;
       }
       if (sameLvl) {
         const doorX = pb.x + it.doorU,

@@ -52,7 +52,7 @@ export function buildHudState(deps) {
     inCar: veh.inCar,
     speed: veh.inCar ? veh.inCar.v : 0,
     fuel: veh.inCar ? fuelText(veh.inCar) : "",
-    level: player.level,
+    floor: player.floor,
     cans: countItem(inv, "can"),
     meds: countItem(inv, "meds"),
     camp: nc ? campDef(nc).name : null,
@@ -134,7 +134,7 @@ export function createHud({ hudRoot, toastsRoot, debugRoot, deathRoot }) {
         : "";
     clockEl.textContent = s.clock;
     arrowsEl.innerHTML = `${iconHtml("arrow", 14)} ${s.arrows}`;
-    floorEl.textContent = s.level > 0 ? `этаж ${s.level + 1}` : "";
+    floorEl.textContent = s.floor > 0 ? `этаж ${s.floor + 1}` : "";
     storyEl.textContent = s.story || "";
     const wb = (s.weapons || [])
       .map(

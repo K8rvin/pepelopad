@@ -54,7 +54,7 @@ function worldStub(city) {
     player: {
       x: 20,
       y: 30,
-      level: 0,
+      floor: 0,
       torch: false,
       torchT: 0,
       weapon: "bow",

@@ -40,7 +40,7 @@ function state() {
   const survivors = createSurvivors(city);
   return {
     city,
-    player: { x: 180, y: 350, level: 0 },
+    player: { x: 180, y: 350, floor: 0 },
     combat: createCombat(),
     survival: createSurvival(),
     inv: createInventory(24),

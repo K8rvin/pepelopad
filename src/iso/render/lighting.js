@@ -150,7 +150,7 @@ export function renderNight({
     }
   if (fires)
     for (const f of fires) {
-      if ((f.level || 0) !== (player.level || 0)) continue;
+      if ((f.floor || 0) !== (player.floor || 0)) continue;
       const fp = w2s(f.x, f.y);
       const k = f.radius / 2.5;
       g.drawImage(
@@ -202,7 +202,7 @@ export function renderNight({
     );
   if (fires)
     for (const f of fires) {
-      if ((f.level || 0) !== (player.level || 0)) continue;
+      if ((f.floor || 0) !== (player.floor || 0)) continue;
       const fp = w2s(f.x, f.y);
       const k = f.radius / 2.5;
       wc.drawImage(

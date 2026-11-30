@@ -23,7 +23,7 @@ describe("сопровождение выживших", () => {
     const camps = createCamps(city);
     const survivors = createSurvivors(city);
     const nina = survivors.find((s) => s.id === "nina");
-    const player = { x: 118, y: 118, level: 0 };
+    const player = { x: 118, y: 118, floor: 0 };
     Object.assign(nina, { x: 121, y: 118, state: "following", hidden: false });
     updateSurvivors(survivors, city, player, camps, 0.5);
     expect(nina.x).toBeLessThan(121);
@@ -49,7 +49,7 @@ describe("сопровождение выживших", () => {
       hidden: false,
       hp: 5,
     });
-    const player = { x: 130, y: 130, level: 0, hp: 100 };
+    const player = { x: 130, y: 130, floor: 0, hp: 100 };
     const zombie = spawnZombie(city, 118.2, 118, "walker");
     const combat = createCombat();
     initCombat(11);

@@ -35,7 +35,7 @@ test("Молотов: крафт, бросок мышью, огонь и сох�
       y = c.player.y;
     const z = c.spawn(x, y, "walker");
     z.hp = 60;
-    z.level = c.player.level;
+    z.floor = c.player.floor;
     window.__molotovTarget = z;
     const sx = (x - y) * 32,
       sy = (x + y) * 16;
