@@ -100,6 +100,11 @@ test("рюкзак: адаптивная сетка без горизонтал�
   await page.screenshot({ path: ".cache/inventory_mobile.png" });
 
   await page.setViewportSize({ width: 320, height: 640 });
+  // resize-событие страницы асинхронно: ждём, пока canvas подстроится под
+  // новый viewport, иначе замер ловит старую ширину (flaky на быстрой машине)
+  await page.waitForFunction(
+    () => document.documentElement.scrollWidth <= window.innerWidth,
+  );
   await expect(page.locator("#ui .item-actions")).toBeVisible();
   await expectNoHorizontalOverflow(page);
   expect(errors).toEqual([]);

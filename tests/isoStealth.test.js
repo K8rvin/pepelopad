@@ -152,3 +152,44 @@ describe("обнаружение зомби", () => {
     expect(z.tx).toBe(41);
   });
 });
+
+describe("края профиля шума и LOS (этап 85)", () => {
+  it("шаг без спринта: радиус 4, заметность 1", () => {
+    expect(noiseProfile({ ...player(0, 0), moving: true })).toMatchObject({
+      noiseRadius: 4,
+      visionK: 1,
+      sprinting: false,
+    });
+  });
+
+  it("присед подавляет спринт даже с выставленным флагом", () => {
+    expect(
+      noiseProfile({
+        ...player(0, 0),
+        crouched: true,
+        moving: true,
+        sprinting: true,
+      }),
+    ).toMatchObject({ noiseRadius: 2, visionK: 0.6, sprinting: false });
+  });
+
+  it("LOS на дистанции < 0.2 истинен без сэмплирования стены", () => {
+    const city = cityWithWall();
+    expect(hasLineOfSight(city, player(45, 45), player(45.1, 45))).toBe(true);
+  });
+
+  it("диагональ через угол здания блокируется", () => {
+    const city = cityWithWall();
+    expect(hasLineOfSight(city, player(35, 35), player(45, 45))).toBe(false);
+  });
+
+  it("шум слышен сквозь стену (текущее поведение; этап 96 введёт окклюзию)", () => {
+    const city = cityWithWall();
+    const p = player(38, 45);
+    p.moving = true;
+    p.sprinting = true; // радиус 9 м, зомби в 4 м за стеной
+    const z = spawnZombie(city, 42, 45);
+    updateZombies(city, city.zombies, p, 0.1);
+    expect(z.alertT).toBeGreaterThan(0);
+  });
+});

@@ -1,0 +1,307 @@
+import { describe, expect, it, beforeEach } from "vitest";
+import {
+  saveGame,
+  loadGameData,
+  applySave,
+  hasSave,
+  deleteSave,
+} from "../src/iso/persistence/save.js";
+import { createSurvival } from "../src/iso/systems/survival.js";
+import { createInventory, addItem } from "../src/iso/systems/inventory.js";
+import { createSkills, gainXp } from "../src/iso/systems/skills.js";
+import { createStats } from "../src/iso/systems/stats.js";
+import { createLoot } from "../src/iso/systems/loot.js";
+import {
+  createCity,
+  buildSolidIndex,
+  PITCH,
+} from "../src/iso/world/cityGen.js";
+
+// localStorage-мок (node-окружение vitest), как в isoSkills.test.js
+function mockStorage() {
+  const store = new Map();
+  globalThis.localStorage = {
+    getItem: (k) => (store.has(k) ? store.get(k) : null),
+    setItem: (k, v) => store.set(k, String(v)),
+    removeItem: (k) => store.delete(k),
+  };
+  return store;
+}
+
+function emptyCity(seed = 11) {
+  const city = createCity(seed, 1);
+  city.buildings.length = 0;
+  city.buildingGrid = new Map();
+  city.cars.length = 0;
+  city.zombies.length = 0;
+  city.trees.length = 0;
+  city.bushes.length = 0;
+  city.stumps.length = 0;
+  city.branches.length = 0;
+  city.lamps.length = 0;
+  city.fences.length = 0;
+  city.containers.length = 0;
+  city.barrels.length = 0;
+  city.tires.length = 0;
+  buildSolidIndex(city);
+  return city;
+}
+
+function worldStub(city) {
+  return {
+    city,
+    player: {
+      x: 20,
+      y: 30,
+      level: 0,
+      torch: false,
+      torchT: 0,
+      weapon: "bow",
+      stamina: 100,
+      exhausted: false,
+      infected: false,
+    },
+    combat: { playerHp: 80, kills: 1, dead: false },
+    survival: createSurvival(),
+    inv: createInventory(24),
+    loot: createLoot(city),
+    quests: null,
+    skills: createSkills(),
+    camps: null,
+    base: null,
+    story: null,
+    stats: createStats(null),
+    interactions: null,
+    survivors: null,
+    siege: null,
+  };
+}
+
+// валидное тело v6 (как пишет saveGame), версия переопределяется в тестах;
+// ключ v6 убираем, чтобы loadGameData читал именно подложенный старый сейв
+function v6body() {
+  const data = saveGame(worldStub(emptyCity()));
+  localStorage.removeItem("pepelopad_city_v6");
+  return data;
+}
+
+beforeEach(() => mockStorage());
+
+describe("миграции старых версий", () => {
+  it("v1 → v6: квесты и навыки сбрасываются, мир и позиция обнуляются", () => {
+    const body = v6body();
+    body.v = 1;
+    body.quests = { i: 3, prog: {}, done: ["a"] };
+    body.skills = { skills: {}, attrs: {} };
+    body.zombies = [{ x: 1, y: 2, hp: 3, dead: false }];
+    localStorage.setItem("pepelopad_city_v1", JSON.stringify(body));
+    const data = loadGameData();
+    expect(data.v).toBe(6);
+    expect(data.quests).toBeNull();
+    expect(data.skills).toBeNull();
+    // v3 → v4 сбрасывает мировые дельты и teleport к спавну
+    expect(data.zombies).toEqual([]);
+    expect(data.cars).toEqual([]);
+    expect(data.windows).toEqual([]);
+    expect(data.opened).toEqual([]);
+    expect(data.player).toEqual({ x: PITCH + 42, y: PITCH + 42, level: 0 });
+    // v5 → v6 обнуляет сюжетные подсистемы
+    expect(data.story).toBeNull();
+    expect(data.interactions).toBeNull();
+    expect(data.survivors).toBeNull();
+    expect(data.siege).toBeNull();
+    // прогресс выживания сохраняется
+    expect(data.survival.day).toBe(1);
+    expect(data.combat.playerHp).toBe(80);
+  });
+
+  it("v3 → v6: мировые дельты сбрасываются, позиция у спавна", () => {
+    const body = v6body();
+    body.v = 3;
+    body.player = { x: 99, y: 99, level: 2 };
+    body.zombies = [{ x: 1, y: 2, hp: 3, dead: false }];
+    body.cars = [{ fuel: 10, hp: 50, heading: 0, x: 1, y: 2, trunk: null }];
+    localStorage.setItem("pepelopad_city_v3", JSON.stringify(body));
+    const data = loadGameData();
+    expect(data.v).toBe(6);
+    expect(data.player.x).toBeCloseTo(PITCH + 42, 6);
+    expect(data.player.y).toBeCloseTo(PITCH + 42, 6);
+    expect(data.zombies).toEqual([]);
+    expect(data.cars).toEqual([]);
+  });
+
+  it("v4 → v6: opened фильтруется от int-контейнеров, мир сохраняется", () => {
+    const body = v6body();
+    body.v = 4;
+    body.opened = [
+      ["int_5", [{ id: "can", n: 1 }]],
+      [3, [{ id: "scrap", n: 2 }]],
+      ["dn7", []],
+    ];
+    body.zombies = [{ x: 1, y: 2, hp: 3, dead: false }];
+    localStorage.setItem("pepelopad_city_v4", JSON.stringify(body));
+    const data = loadGameData();
+    expect(data.v).toBe(6);
+    expect(data.opened).toEqual([
+      [3, [{ id: "scrap", n: 2 }]],
+      ["dn7", []],
+    ]);
+    expect(data.zombies).toHaveLength(1);
+  });
+
+  it("v5 → v6: сюжет/квесты/выжившие/осада обнуляются, навыки живут", () => {
+    const body = v6body();
+    body.v = 5;
+    body.skills = { skills: { archery: { xp: 10, level: 1 } }, attrs: {} };
+    body.story = { flags: { a: 1 }, home: { unlocked: true, storage: [] } };
+    body.quests = { i: 2, prog: {}, done: [] };
+    body.survivors = [{ id: "nina", x: 1, y: 2, hp: 50, state: "idle" }];
+    body.siege = { active: true, wave: 2 };
+    body.survival.day = 6;
+    localStorage.setItem("pepelopad_city_v5", JSON.stringify(body));
+    const data = loadGameData();
+    expect(data.v).toBe(6);
+    expect(data.story).toBeNull();
+    expect(data.quests).toBeNull();
+    expect(data.survivors).toBeNull();
+    expect(data.siege).toBeNull();
+    expect(data.skills.skills.archery.level).toBe(1);
+    expect(data.survival.day).toBe(6);
+
+    const world = worldStub(emptyCity());
+    applySave(data, world);
+    expect(world.skills.skills.archery.level).toBe(1);
+    expect(world.skills.skills.archery.xp).toBe(10);
+    expect(world.survival.day).toBe(6);
+  });
+
+  it("неизвестная версия: loadGameData возвращает null", () => {
+    const body = v6body();
+    body.v = 99;
+    localStorage.setItem("pepelopad_city_v6", JSON.stringify(body));
+    expect(loadGameData()).toBeNull();
+  });
+
+  it("битый JSON в v6 не откатывается к старым ключам (текущее поведение)", () => {
+    localStorage.setItem(
+      "pepelopad_city_v1",
+      JSON.stringify({ ...v6body(), v: 1 }),
+    );
+    localStorage.setItem("pepelopad_city_v6", "{битый json");
+    expect(loadGameData()).toBeNull();
+  });
+
+  it("hasSave видит старые ключи, deleteSave чистит все", () => {
+    expect(hasSave()).toBe(false);
+    localStorage.setItem("pepelopad_city_v2", "{}");
+    expect(hasSave()).toBe(true);
+    deleteSave();
+    expect(hasSave()).toBe(false);
+    expect(localStorage.getItem("pepelopad_city_v2")).toBeNull();
+  });
+});
+
+describe("сейв v6: round-trip мировых дельт и прогресса", () => {
+  it("зомби, машины, снесённые пропсы, окна и обыск восстанавливаются", () => {
+    const city = createCity(11, 1);
+    const z = city.zombies[0]; // индекс в сейве = индекс в генерации
+    z.x = 10;
+    z.y = 12;
+    z.hp = 13;
+    z.type = "runner";
+    z.questGroup = "g1";
+    z.siege = true;
+    const car = city.cars[0];
+    car.x = 7;
+    car.y = 8;
+    car.heading = 1.25;
+    car.fuel = 12;
+    car.hp = 66;
+    city.lamps[0].dead = true;
+    city.containers[0].dead = true;
+    city.brokenWindows.set(1, new Set(["S:4"]));
+    const world = worldStub(city);
+    world.loot.opened.set("dn0", [{ id: "can", n: 1 }]);
+    saveGame(world);
+
+    // эмуляция перезагрузки: мир заново сгенерирован тем же seed
+    const fresh = createCity(11, 1);
+    const z2 = fresh.zombies[0];
+    z2.hp = 70;
+    z2.x = 99;
+    z2.type = "walker";
+    fresh.cars[0].x = 0;
+    fresh.cars[0].fuel = 99;
+    const world2 = worldStub(fresh);
+    applySave(loadGameData(), world2);
+    expect(z2.hp).toBe(13);
+    expect(z2.x).toBeCloseTo(10, 6);
+    expect(z2.type).toBe("runner");
+    expect(z2.questGroup).toBe("g1");
+    expect(z2.siege).toBe(true);
+    expect(z2.tx).toBeCloseTo(10, 6);
+    expect(fresh.cars[0].x).toBeCloseTo(7, 6);
+    expect(fresh.cars[0].heading).toBeCloseTo(1.25, 6);
+    expect(fresh.cars[0].fuel).toBe(12);
+    expect(fresh.cars[0].hp).toBe(66);
+    expect(fresh.lamps[0].dead).toBe(true);
+    expect(fresh.containers[0].dead).toBe(true);
+    expect([...fresh.brokenWindows.get(1)]).toEqual(["S:4"]);
+    expect(world2.loot.opened.get("dn0")).toEqual([{ id: "can", n: 1 }]);
+  });
+
+  it("игрок, выживание, инвентарь, навыки и статистика переживают сейв", () => {
+    const city = emptyCity();
+    const world = worldStub(city);
+    world.player.weapon = "bat";
+    world.player.torch = true;
+    world.player.torchT = 5;
+    world.player.stamina = 42;
+    world.player.exhausted = true;
+    world.player.infected = true;
+    world.survival.day = 6;
+    world.survival.tod = 21.5;
+    world.survival.hunger = 55;
+    world.survival.lastSiegeDay = 4;
+    world.survival.bossDone = true;
+    world.combat.playerHp = 37;
+    world.combat.kills = 12;
+    world.stats.deaths = 2;
+    world.stats.distance = 123.4;
+    addItem(world.inv, "can", 3);
+    gainXp(world.skills, "archery", 500);
+    saveGame(world);
+
+    const world2 = worldStub(emptyCity());
+    applySave(loadGameData(), world2);
+    expect(world2.player.weapon).toBe("bat");
+    expect(world2.player.torch).toBe(true);
+    expect(world2.player.torchT).toBe(5);
+    expect(world2.player.stamina).toBe(42);
+    expect(world2.player.exhausted).toBe(true);
+    expect(world2.player.infected).toBe(true);
+    expect(world2.survival.day).toBe(6);
+    expect(world2.survival.tod).toBeCloseTo(21.5, 6);
+    expect(world2.survival.hunger).toBe(55);
+    expect(world2.survival.lastSiegeDay).toBe(4);
+    expect(world2.survival.bossDone).toBe(true);
+    expect(world2.combat.playerHp).toBe(37);
+    expect(world2.combat.kills).toBe(12);
+    expect(world2.combat.dead).toBe(false);
+    expect(world2.stats.deaths).toBe(2);
+    expect(world2.stats.distance).toBeCloseTo(123.4, 6);
+    expect(world2.inv.slots.some((s) => s?.id === "can" && s.n === 3)).toBe(
+      true,
+    );
+    expect(world2.skills.skills.archery.level).toBe(3); // 40+120+200=360 ≤ 500
+    expect(world2.skills.skills.archery.xp).toBe(140);
+  });
+
+  it("saveGame возвращает данные и пишет ключ v6", () => {
+    const world = worldStub(emptyCity());
+    const data = saveGame(world);
+    expect(data.v).toBe(6);
+    expect(localStorage.getItem("pepelopad_city_v6")).toBeTruthy();
+    expect(loadGameData().seed).toBe(11);
+  });
+});
