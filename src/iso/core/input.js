@@ -19,6 +19,7 @@ import {
   screenToWorld,
   screenToGround,
   throwMolotov,
+  throwStone,
   meleeAttack,
   releaseBow,
   fireGun,
@@ -200,6 +201,7 @@ export function attachInput(deps) {
     if (e.code === "Digit3") equipWeapon("knife");
     if (e.code === "Digit4") equipWeapon("molotov");
     if (e.code === "Digit5") equipWeapon("pistol");
+    if (e.code === "Digit6") equipWeapon("stone");
     if (e.code === "KeyM") {
       if (ui.isOpen()) ui.close();
       map.open();
@@ -452,9 +454,14 @@ export function attachInput(deps) {
       )
         return;
       e.preventDefault();
-      const owned = ["bow", "bat", "knife", "molotov", "pistol"].filter(
-        (id) => id === "bow" || countItem(inv, id) > 0,
-      );
+      const owned = [
+        "bow",
+        "bat",
+        "knife",
+        "molotov",
+        "pistol",
+        "stone",
+      ].filter((id) => id === "bow" || countItem(inv, id) > 0);
       if (!owned.length) return;
       const current = owned.indexOf(player.weapon);
       const direction = e.deltaY > 0 ? 1 : -1;
@@ -550,11 +557,6 @@ export function attachMouse(deps) {
     ) {
       const w = weaponDef(player.weapon);
       if (w.kind === "throwable") {
-        if (countItem(inv, "molotov") < 1) {
-          say(comic, player.x, player.y, "Нет коктейлей!", "alert", 1.4);
-          audio.play("empty");
-          return;
-        }
         const camS = w2s(cam.x, cam.y);
         const aim = screenToGround(
           mouse.x,
@@ -564,6 +566,20 @@ export function attachMouse(deps) {
           getH(),
           getZoom(),
         );
+        if (w.id === "stone") {
+          if (countItem(inv, "stone") < 1) {
+            say(comic, player.x, player.y, "Нет камней!", "alert", 1.4);
+            audio.play("empty");
+            return;
+          }
+          if (throwStone(combat, player, aim, inv, city)) audio.play("swing");
+          return;
+        }
+        if (countItem(inv, "molotov") < 1) {
+          say(comic, player.x, player.y, "Нет коктейлей!", "alert", 1.4);
+          audio.play("empty");
+          return;
+        }
         if (throwMolotov(combat, player, aim, inv, city)) audio.play("swing");
         return;
       }

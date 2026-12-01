@@ -11,6 +11,7 @@ const LOOT_TABLES = {
     ["can", 1, 2, 0.35],
     ["meds", 1, 1, 0.2],
     ["arrow", 2, 6, 0.4],
+    ["stone", 1, 3, 0.5],
   ],
   barrel: [
     ["fuel", 1, 3, 0.5],

@@ -25,6 +25,21 @@ export function drawThrowable(ctx, p, toX, toY, zoom) {
   const point = w2s(p.x, p.y, p.h);
   const x = toX(point.x),
     y = toY(point.y);
+  if (p.id === "stone") {
+    // камень (этап 103): серый камешек с тенью, без огня
+    const g = w2s(p.x, p.y);
+    ctx.fillStyle = "rgba(16,20,26,0.3)";
+    ctx.beginPath();
+    ctx.ellipse(toX(g.x), toY(g.y), 4 * zoom, 2 * zoom, 0, 0, 7);
+    ctx.fill();
+    ctx.fillStyle = "#8a9096";
+    ctx.beginPath();
+    ctx.arc(x, y, 3 * zoom, 0, 7);
+    ctx.fill();
+    ctx.fillStyle = "#c2c8ce";
+    ctx.fillRect(x - zoom, y - 2 * zoom, 2 * zoom, zoom);
+    return 2;
+  }
   ctx.save();
   ctx.translate(x, y);
   ctx.rotate(p.t * 12);

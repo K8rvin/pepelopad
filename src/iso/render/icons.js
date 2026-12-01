@@ -242,6 +242,14 @@ const DRAW = {
     px(6, 8, 1, 5, C.woodDark);
     px(4, 8, 1, 2, C.metalDark);
   },
+  stone({ px }) {
+    px(5, 7, 7, 6, C.outline);
+    px(6, 8, 5, 4, C.metal);
+    px(6, 8, 3, 1, C.metalLight);
+    px(8, 11, 2, 1, C.metalDark);
+    px(4, 10, 2, 2, C.outline);
+    px(4, 10, 1, 1, C.metalDark);
+  },
   ammo({ px }) {
     // три патрона: латунная гильза + свинцовый носик
     for (let i = 0; i < 3; i++) {

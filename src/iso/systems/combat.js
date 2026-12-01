@@ -452,6 +452,47 @@ export function throwMolotov(C, player, aim, inv, city) {
   return true;
 }
 
+// отвлекающий бросок (этап 103): камень летит по дуге и шумит в точке
+// приземления, уводя зомби от игрока. Без урона/огня.
+export function throwStone(C, player, aim, inv, city) {
+  const weapon = WEAPONS.stone;
+  if (C.dead || C.throwCd > 0 || countItem(inv, "stone") < 1) return false;
+  const target = throwTarget(player, aim, weapon.range);
+  removeItem(inv, "stone", 1);
+  C.throwCd = weapon.cd;
+  C.throwables.push({
+    id: "stone",
+    x: player.x,
+    y: player.y,
+    h: 0.35,
+    sx: player.x,
+    sy: player.y,
+    tx: target.x,
+    ty: target.y,
+    distance: target.distance,
+    t: 0,
+    duration: Math.max(0.25, target.distance / weapon.speed),
+    floor: player.floor || 0,
+  });
+  C.onThrow?.("stone");
+  return true;
+}
+
+function distractionNoise(C, city, p, x, y) {
+  const weapon = WEAPONS.stone;
+  for (const z of city.zombies) {
+    if (z.dead || (z.floor || 0) !== p.floor) continue;
+    if (Math.hypot(z.x - x, z.y - y) < weapon.noise) {
+      z.tx = x;
+      z.ty = y;
+      z.retarget = 0;
+      z.alertT = 6;
+      z.propagated = false;
+    }
+  }
+  C.onDistraction?.(x, y);
+}
+
 function hurtZombieFire(C, z, dmg) {
   if (z.dead) return;
   z.hp = (z.hp ?? ZTYPES.walker.hp) - dmg;
@@ -513,7 +554,8 @@ function updateThrowables(C, city, player, dt) {
       const ny = p.sy + (p.ty - p.sy) * k;
       if (solidInteriorAt(city, nx, ny, 0.05, p.floor)) {
         p.spent = true;
-        explodeMolotov(C, city, p, p.x, p.y);
+        if (p.id === "stone") distractionNoise(C, city, p, p.x, p.y);
+        else explodeMolotov(C, city, p, p.x, p.y);
         break;
       }
       p.x = nx;
@@ -523,7 +565,8 @@ function updateThrowables(C, city, player, dt) {
         Math.sin(Math.PI * k) * Math.min(3, 0.8 + p.distance * 0.1);
       if (k >= 1) {
         p.spent = true;
-        explodeMolotov(C, city, p, p.tx, p.ty);
+        if (p.id === "stone") distractionNoise(C, city, p, p.tx, p.ty);
+        else explodeMolotov(C, city, p, p.tx, p.ty);
       }
     }
   }

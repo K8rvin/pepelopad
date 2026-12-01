@@ -45,6 +45,19 @@ export const WEAPONS = {
     noise: 3,
     knock: 0.2,
   },
+  // отвлекающий бросок (этап 103): камень шумит в точке приземления, уводя
+  // зомби от игрока. Без урона/огня — дешёвый инструмент стелса.
+  stone: {
+    id: "stone",
+    name: "Камень",
+    kind: "throwable",
+    icon: "🪨",
+    range: 10,
+    speed: 12,
+    cd: 0.6,
+    noise: 10,
+    distraction: true,
+  },
   // огнестрел (этап 101): hitscan по клику, тратит патроны, громкий шум —
   // цена огневой мощи. Дальний бой без натяжения (в отличие от лука).
   pistol: {
@@ -134,7 +147,7 @@ export function npcWeaponDef(id) {
   return NPC_WEAPONS[id] || null;
 }
 
-export const THROWABLE_ITEMS = ["molotov"];
+export const THROWABLE_ITEMS = ["molotov", "stone"];
 
 // ближнее оружие, которым можно владеть через предмет инвентаря
 export const MELEE_ITEMS = ["bat", "knife"];
