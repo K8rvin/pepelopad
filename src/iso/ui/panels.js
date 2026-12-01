@@ -108,6 +108,10 @@ export function createUI({
       btns.push(
         `<button data-act="use">Перевязать (+${30 + (m?.healBonus ?? 0)} HP)</button>`,
       );
+    if (s.id === "antibiotics")
+      btns.push(
+        `<button data-act="use">Принять антибиотики (лечит инфекцию)</button>`,
+      );
     if (s.id === "torch")
       btns.push(`<button data-act="use">Зажечь / погасить</button>`);
     if (MELEE_ITEMS.includes(s.id) || THROWABLE_ITEMS.includes(s.id))

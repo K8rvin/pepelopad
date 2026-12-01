@@ -259,6 +259,8 @@ export async function boot() {
     stamina: 100,
     exhausted: false,
     infected: false,
+    infectionStage: 0,
+    infectionT: 0,
     crouched: false,
   };
   const spawn = { x: player.x, y: player.y };
@@ -513,8 +515,9 @@ export async function boot() {
     );
     if (msg) {
       toast(msg);
-      audio.play(id === "meds" || id === "medkit" ? "bandage" : "eat");
-      if ((id === "meds" || id === "medkit") && combat.playerHp > hpBefore) {
+      const medical = id === "meds" || id === "medkit" || id === "antibiotics";
+      audio.play(medical ? "bandage" : "eat");
+      if (medical && (combat.playerHp > hpBefore || id === "antibiotics")) {
         skillXp("medicine", 10);
         say(comic, player.x, player.y, "+HP", "heal", 1.2);
       }

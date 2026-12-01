@@ -54,6 +54,8 @@ export function saveGame({
       stamina: player.stamina ?? 100,
       exhausted: !!player.exhausted,
       infected: !!player.infected,
+      infectionStage: player.infectionStage || 0,
+      infectionT: player.infectionT || 0,
     },
     inv: inv.slots,
     opened: [...loot.opened.entries()],
@@ -269,6 +271,8 @@ export function applySave(
   player.stamina = data.player.stamina ?? 100;
   player.exhausted = !!data.player.exhausted;
   player.infected = !!data.player.infected;
+  player.infectionStage = data.player.infectionStage || 0;
+  player.infectionT = data.player.infectionT || 0;
   inv.slots = data.inv;
   inv.size = data.inv.length;
   loot.opened = worldOk ? new Map(data.opened) : new Map();

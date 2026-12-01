@@ -291,6 +291,8 @@ export function updateCombat(
               C.onHurt?.();
               if (!player.infected && rng() < 0.3) {
                 player.infected = true;
+                player.infectionStage = 1;
+                player.infectionT = 0;
                 C.onInfect?.();
               }
               if (C.playerHp <= 0) {

@@ -5,6 +5,10 @@ import { spawnZombie, alertZombie } from "./actors.js";
 import { solidRectAt } from "../world/cityGen.js";
 import { nightType } from "../data/zombies.js";
 
+// Инфекция (этап 100): через 45 с без лечения ранняя стадия переходит в
+// продвинутую (урон 0.5 → 1.5 hp/с). Бинт сбрасывает стадию, антибиотики лечат.
+export const INFECTION_STAGE2_TIME = 45;
+
 export function createSurvival() {
   return {
     day: 1,
@@ -48,7 +52,14 @@ export function updateSurvival(S, combat, player, city, inv, dt, mods = null) {
   // ставки: голод на нуле — истощение; инфекция — лихорадка (лечится бинтом)
   if (!combat.dead) {
     if (S.hunger <= 0) combat.playerHp -= 1.5 * dt;
-    if (player.infected) combat.playerHp -= 0.8 * dt;
+    if (player.infected) {
+      // стадии инфекции (этап 100): ранняя → продвинутая со временем,
+      // бинт сбрасывает прогресс, антибиотики/аптечка лечат полностью
+      player.infectionT = (player.infectionT || 0) + dt;
+      if (player.infectionT > INFECTION_STAGE2_TIME) player.infectionStage = 2;
+      const drain = (player.infectionStage || 1) >= 2 ? 1.5 : 0.5;
+      combat.playerHp -= drain * dt;
+    }
     if (combat.playerHp <= 0) {
       combat.playerHp = 0;
       combat.dead = true;
@@ -113,19 +124,34 @@ export function useConsumable(
     if (!removeFn("medkit", 1)) return null;
     const v = 60 + (mods?.healBonus ?? 0);
     combat.playerHp = Math.min(combat.playerMaxHp, combat.playerHp + v);
-    if (player) player.infected = false;
+    if (player) {
+      player.infected = false;
+      player.infectionStage = 0;
+      player.infectionT = 0;
+    }
     return `Аптечка. +${v} HP, инфекция снята`;
   }
+  if (id === "antibiotics") {
+    if (!player?.infected) return "Инфекции нет";
+    if (!removeFn("antibiotics", 1)) return null;
+    player.infected = false;
+    player.infectionStage = 0;
+    player.infectionT = 0;
+    return "Антибиотики. Инфекция вылечена";
+  }
   if (id === "meds") {
-    if (combat.playerHp >= combat.playerMaxHp) return "Здоровье полное";
+    if (combat.playerHp >= combat.playerMaxHp && !player?.infected)
+      return "Здоровье полное";
     if (!removeFn("meds", 1)) return null;
     const v = 30 + (mods?.healBonus ?? 0);
     combat.playerHp = Math.min(combat.playerMaxHp, combat.playerHp + v);
-    const cured = player?.infected;
-    if (player) player.infected = false;
-    return cured
-      ? `Перевязка. +${v} HP, инфекция снята`
-      : `Перевязка. +${v} HP`;
+    if (player?.infected) {
+      // бинт останавливает прогресс, но не лечит (этап 100)
+      player.infectionStage = 1;
+      player.infectionT = 0;
+      return `Перевязка. +${v} HP, инфекция замедлена`;
+    }
+    return `Перевязка. +${v} HP`;
   }
   return null;
 }

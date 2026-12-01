@@ -61,6 +61,7 @@ export function buildHudState(deps) {
     stamina: player.stamina ?? 100,
     exhausted: player.exhausted,
     infected: player.infected,
+    infectionStage: player.infectionStage || 0,
     stealth: noiseProfile(player),
     companion,
   };
@@ -116,7 +117,11 @@ export function createHud({ hudRoot, toastsRoot, debugRoot, deathRoot }) {
       ? "Истощение"
       : `Стамина ${Math.ceil(stamPct)}`;
     stamBar.classList.toggle("low", s.exhausted || stamPct < 25);
-    infEl.textContent = s.infected ? "☣ инфекция" : "";
+    infEl.textContent = s.infected
+      ? s.infectionStage >= 2
+        ? "☣ заражение"
+        : "☣ инфекция"
+      : "";
     infEl.classList.toggle("inf", !!s.infected);
     const stealth = s.stealth || {};
     stealthEl.textContent = stealth.crouched

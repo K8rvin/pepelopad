@@ -25,30 +25,39 @@ describe("ставки выживания", () => {
     updateSurvival(S, C, p, city, createInventory(4), 1);
     expect(C.playerHp).toBeLessThan(100);
   });
-  it("инфекция точит HP, бинт снимает её", () => {
+  it("инфекция точит HP, бинт замедляет, антибиотики лечат (этап 100)", () => {
     const S = createSurvival();
     S.tod = 12;
     S.hunger = 100;
     const C = createCombat();
-    const p = { infected: true };
+    const p = { infected: true, infectionStage: 1, infectionT: 0 };
     updateSurvival(S, C, p, city, createInventory(4), 1);
     expect(C.playerHp).toBeLessThan(100);
     const inv = createInventory(4);
+    const remove = (i, n) => {
+      const s = inv.slots.find((s) => s && s.id === i);
+      if (s) s.n -= n;
+      return true;
+    };
     addItem(inv, "meds", 1);
-    const msg = useConsumable(
-      S,
-      C,
-      inv,
-      "meds",
-      (i, n) => {
-        const s = inv.slots.find((s) => s && s.id === i);
-        if (s) s.n -= n;
-        return true;
-      },
-      p,
-    );
+    const msg = useConsumable(S, C, inv, "meds", remove, p);
+    expect(p.infected).toBe(true); // бинт не лечит, только замедляет
+    expect(p.infectionStage).toBe(1);
+    expect(msg).toContain("замедлена");
+    addItem(inv, "antibiotics", 1);
+    const msg2 = useConsumable(S, C, inv, "antibiotics", remove, p);
     expect(p.infected).toBe(false);
-    expect(msg).toContain("инфекция снята");
+    expect(msg2).toContain("вылечена");
+  });
+
+  it("инфекция прогрессирует в продвинутую стадию со временем", () => {
+    const S = createSurvival();
+    S.tod = 12;
+    S.hunger = 100;
+    const C = createCombat();
+    const p = { infected: true, infectionStage: 1, infectionT: 0 };
+    updateSurvival(S, C, p, city, createInventory(4), 50);
+    expect(p.infectionStage).toBe(2);
   });
   it("сытость без инфекции не точит HP днём", () => {
     const S = createSurvival();
