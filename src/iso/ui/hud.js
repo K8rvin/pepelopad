@@ -47,6 +47,7 @@ export function buildHudState(deps) {
       owned:
         w.id === "bow" || countItem(inv, w.id) > 0 || player.weapon === w.id,
       active: player.weapon === w.id,
+      wear: player.wear?.[w.id] ?? 100,
     })),
     fists: player.weapon === "fists",
     torch: player.torch,
@@ -144,18 +145,22 @@ export function createHud({ hudRoot, toastsRoot, debugRoot, deathRoot }) {
     floorEl.textContent = s.floor > 0 ? `этаж ${s.floor + 1}` : "";
     storyEl.textContent = s.story || "";
     const wb = (s.weapons || [])
-      .map(
-        (w) =>
-          `<span class="wep${w.active ? " on" : ""}${w.owned ? "" : " off"}"><b>${w.key}</b> ${w.name} · ${
-            w.owned
-              ? w.kind === "ranged"
+      .map((w) => {
+        const act = w.owned
+          ? w.kind === "ranged"
+            ? "ЛКМ выстрел"
+            : w.kind === "throwable"
+              ? `ЛКМ бросок · ${w.count}`
+              : w.kind === "gun"
                 ? "ЛКМ выстрел"
-                : w.kind === "throwable"
-                  ? `ЛКМ бросок · ${w.count}`
-                  : "ЛКМ удар"
-              : "нет предмета"
-          }</span>`,
-      )
+                : "ЛКМ удар"
+          : "нет предмета";
+        const wear =
+          w.owned && (w.kind === "melee" || w.kind === "gun") && w.wear < 100
+            ? ` · износ ${w.wear}%`
+            : "";
+        return `<span class="wep${w.active ? " on" : ""}${w.owned ? "" : " off"}"><b>${w.key}</b> ${w.name} · ${act}${wear}</span>`;
+      })
       .join("");
     const fists = s.fists
       ? `<span class="wep on"><b>✊</b> Кулаки · ЛКМ удар</span>`

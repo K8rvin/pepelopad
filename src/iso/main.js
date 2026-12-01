@@ -261,6 +261,7 @@ export async function boot() {
     infected: false,
     infectionStage: 0,
     infectionT: 0,
+    wear: { bat: 100, knife: 100, pistol: 100 },
     crouched: false,
   };
   const spawn = { x: player.x, y: player.y };
@@ -567,6 +568,23 @@ export async function boot() {
     },
     onUse: (id) => useItem(id),
     onEquip: (id) => equipWeapon(id),
+    onRepair: (id) => {
+      // ремонт оружия металлоломом (этап 102)
+      if (!(id in player.wear)) return;
+      if (player.wear[id] >= 100) {
+        toast("Оружие исправно.");
+        return;
+      }
+      if (countItem(inv, "scrap") < 1) {
+        toast("Нужен металлолом для ремонта.");
+        return;
+      }
+      removeItem(inv, "scrap", 1);
+      player.wear[id] = 100;
+      skillXp("crafting", 5);
+      toast("Оружие починено.");
+      audio.play("craft");
+    },
     onDrop: (slotIndex) => {
       const s = inv.slots[slotIndex];
       if (s) {

@@ -670,6 +670,10 @@ export function meleeAttack(C, player, aim, city, weapon, mods = null) {
   C.swingT = MELEE_SWING_TIME;
   C.swingWeapon = weapon.id;
   C.swingRange = weapon.range;
+  // износ оружия (этап 102): сломанное бьёт вполовину
+  const wearK = (player.wear?.[weapon.id] ?? 100) > 0 ? 1 : 0.5;
+  if (player.wear && weapon.id in player.wear)
+    player.wear[weapon.id] = Math.max(0, player.wear[weapon.id] - 1);
   const ang = Math.atan2(aim.y - player.y, aim.x - player.x);
   C.swingAng = ang;
   const lvl = player.floor || 0;
@@ -683,7 +687,7 @@ export function meleeAttack(C, player, aim, city, weapon, mods = null) {
     let da = Math.abs(Math.atan2(dy, dx) - ang);
     if (da > Math.PI) da = 2 * Math.PI - da;
     if (da > MELEE_ARC) continue;
-    const dmg = Math.round(weapon.dmg * (mods?.meleeDmgK ?? 1));
+    const dmg = Math.round(weapon.dmg * (mods?.meleeDmgK ?? 1) * wearK);
     hitZombieMelee(C, player, z, weapon, "melee", dmg);
     hits++;
   }
@@ -725,6 +729,10 @@ export function fireGun(C, player, aim, inv, city, weapon, mods = null) {
   }
   C.gunCd = weapon.cd;
   removeItem(inv, weapon.ammo, 1);
+  // износ ствола (этап 102): сломанный пистолет бьёт вполовину
+  const gunWear = player.wear?.[weapon.id] ?? 100;
+  if (player.wear)
+    player.wear[weapon.id] = Math.max(0, (player.wear[weapon.id] ?? 100) - 1);
   const lvl = player.floor || 0;
   const dx = aim.x - player.x,
     dy = aim.y - player.y;
@@ -784,7 +792,8 @@ export function fireGun(C, player, aim, inv, city, weapon, mods = null) {
   C.releaseT = 0.15; // кадр выстрела
   if (hitZ) {
     C.onHit?.();
-    hurtZombie(C, hitZ, Math.round(weapon.dmg * (mods?.gunDmgK ?? 1)), {
+    const wearK = gunWear > 0 ? 1 : 0.5;
+    hurtZombie(C, hitZ, Math.round(weapon.dmg * (mods?.gunDmgK ?? 1) * wearK), {
       dx: ux,
       dy: uy,
       x: hx,

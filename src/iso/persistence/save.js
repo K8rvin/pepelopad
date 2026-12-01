@@ -56,6 +56,7 @@ export function saveGame({
       infected: !!player.infected,
       infectionStage: player.infectionStage || 0,
       infectionT: player.infectionT || 0,
+      wear: player.wear || { bat: 100, knife: 100, pistol: 100 },
     },
     inv: inv.slots,
     opened: [...loot.opened.entries()],
@@ -273,6 +274,7 @@ export function applySave(
   player.infected = !!data.player.infected;
   player.infectionStage = data.player.infectionStage || 0;
   player.infectionT = data.player.infectionT || 0;
+  player.wear = data.player.wear || { bat: 100, knife: 100, pistol: 100 };
   inv.slots = data.inv;
   inv.size = data.inv.length;
   loot.opened = worldOk ? new Map(data.opened) : new Map();

@@ -28,6 +28,7 @@ export function createUI({
   onUse,
   onEquip,
   onDrop,
+  onRepair,
   onCraft,
   canCraft,
   getTutorialRecipes,
@@ -120,6 +121,8 @@ export function createUI({
       GUN_ITEMS.includes(s.id)
     )
       btns.push(`<button data-act="equip">Взять в руки</button>`);
+    if (MELEE_ITEMS.includes(s.id) || GUN_ITEMS.includes(s.id))
+      btns.push(`<button data-act="repair">Починить (1 металлолом)</button>`);
     if (!def.unique) btns.push(`<button data-act="drop">Выбросить</button>`);
     return `<div class="item-actions" data-slot="${i}">
       <div class="item-caption"><span class="item-name">${def.name}</span><span class="item-count">Количество: ${s.n}</span></div>
@@ -464,6 +467,7 @@ export function createUI({
         if (s) {
           if (btn.dataset.act === "use") onUse?.(s.id);
           if (btn.dataset.act === "equip") onEquip?.(s.id);
+          if (btn.dataset.act === "repair") onRepair?.(s.id);
           if (btn.dataset.act === "drop") onDrop?.(i);
         }
         ctxSlot = -1;
