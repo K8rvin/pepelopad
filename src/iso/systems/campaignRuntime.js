@@ -425,6 +425,10 @@ export function createCampaignRuntime(state, callbacks = {}) {
           `${item.survivor.name} ждёт. Вернись за ним пешком.`,
           true,
         );
+      else if (item.type === "board")
+        callbacks.notify?.(`${item.survivor.name} сел в машину.`, false);
+      else if (item.type === "alight")
+        callbacks.notify?.(`${item.survivor.name} вышел из машины.`, false);
     }
     visitTimer -= dt;
     if (visitTimer <= 0) {

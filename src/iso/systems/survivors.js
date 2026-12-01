@@ -3,6 +3,7 @@ import { storyPoint } from "../world/storyLocations.js";
 import { conditionMatches } from "./story.js";
 import { moveActor, faceDir } from "./actors.js";
 import { buildingAtPoint, getInterior } from "../world/interiors.js";
+import { carCenter } from "../world/cityGen.js";
 
 export function createSurvivors(city, saved = null) {
   return SURVIVORS.flatMap((def) => {
@@ -29,6 +30,8 @@ export function createSurvivors(city, saved = null) {
 }
 
 export function survivorVisible(survivor, ctx) {
+  // пассажир в машине не рисуется пешком (этап 104)
+  if (survivor.state === "riding") return false;
   if (["following", "waiting", "rescued", "dead"].includes(survivor.state))
     return true;
   return conditionMatches(survivor.when, ctx);
@@ -65,6 +68,33 @@ export function followingSurvivor(survivors) {
   return survivors.find((s) => s.state === "following") || null;
 }
 
+// спутник-пассажир в машине (этап 104)
+export function ridingSurvivor(survivors) {
+  return survivors.find((s) => s.state === "riding") || null;
+}
+
+// активный спутник для командования/лечения: едет, следует или ждёт рядом
+export function activeCompanion(survivors, player) {
+  return (
+    ridingSurvivor(survivors) ||
+    followingSurvivor(survivors) ||
+    survivors.find(
+      (s) =>
+        s.state === "waiting" &&
+        !s.hidden &&
+        Math.hypot(s.x - player.x, s.y - player.y) < 4,
+    ) ||
+    null
+  );
+}
+
+export function healSurvivor(survivor, amount) {
+  if (!survivor || ["dead", "rescued"].includes(survivor.state)) return false;
+  if (survivor.hp >= survivor.maxHp) return false;
+  survivor.hp = Math.min(survivor.maxHp, survivor.hp + amount);
+  return true;
+}
+
 export function hurtSurvivor(survivor, damage) {
   if (!survivor || ["dead", "rescued"].includes(survivor.state)) return false;
   survivor.hp = Math.max(0, survivor.hp - damage);
@@ -88,6 +118,25 @@ export function updateSurvivors(
 ) {
   const events = [];
   for (const survivor of survivors) {
+    // пассажир в машине (этап 104): обрабатываем до проверки hidden
+    if (survivor.state === "riding") {
+      if (inCar) {
+        const cc = carCenter(inCar);
+        survivor.x = cc.x;
+        survivor.y = cc.y;
+        survivor.moving = false;
+        survivor.hidden = true;
+      } else {
+        // высадка: спутник выходит рядом с игроком и снова следует
+        survivor.state = "following";
+        survivor.hidden = false;
+        survivor.x = player.x + 0.8;
+        survivor.y = player.y + 0.4;
+        survivor.leftNotified = false;
+        events.push({ type: "alight", survivor });
+      }
+      continue;
+    }
     if (survivor.hidden) continue;
     if (survivor.defending) continue;
     if (survivor.state === "rescued") {
@@ -101,9 +150,11 @@ export function updateSurvivors(
     }
     if (survivor.state !== "following") continue;
     if (inCar) {
-      survivor.state = "waiting";
-      survivor.leftNotified = true;
-      events.push({ type: "leftBehind", survivor });
+      // авто-посадка (этап 104): следующий спутник садится в машину за игроком
+      survivor.state = "riding";
+      survivor.hidden = true;
+      survivor.moving = false;
+      events.push({ type: "board", survivor });
       continue;
     }
     let tx = player.x;

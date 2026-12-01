@@ -127,7 +127,13 @@ import {
   baseRaid,
 } from "./systems/base.js";
 import { createStory, storyHud } from "./systems/story.js";
-import { createSurvivors, survivorNear } from "./systems/survivors.js";
+import {
+  createSurvivors,
+  survivorNear,
+  activeCompanion,
+  healSurvivor,
+  ridingSurvivor,
+} from "./systems/survivors.js";
 import {
   createGameplayReporter,
   isSimulationPaused,
@@ -536,6 +542,36 @@ export async function boot() {
     ui.render();
   };
 
+  // лечение спутника бинтом/аптечкой (этап 104, клавиша L)
+  const healCompanion = () => {
+    const s = activeCompanion(survivors, player);
+    if (!s) {
+      toast("Рядом нет спутника.");
+      return;
+    }
+    if (s.hp >= s.maxHp) {
+      toast(`${s.name} здоров.`);
+      return;
+    }
+    let amount = 0,
+      item = null;
+    if (countItem(inv, "medkit") > 0) {
+      amount = 60;
+      item = "medkit";
+    } else if (countItem(inv, "meds") > 0) {
+      amount = 30;
+      item = "meds";
+    } else {
+      toast("Нужен бинт или аптечка.");
+      return;
+    }
+    removeItem(inv, item, 1);
+    healSurvivor(s, amount);
+    skillXp("medicine", 10);
+    toast(`${s.name} подлечен (+${amount} HP).`);
+    audio.play("bandage");
+  };
+
   const ui = createUI({
     getInventory: () => inv,
     getLootState: (c) => loot.opened.get(c.id),
@@ -849,6 +885,7 @@ export async function boot() {
     toast,
     useItem,
     equipWeapon,
+    healCompanion,
     doRespawn,
     doSave,
     updateInteractionTarget,
@@ -1074,6 +1111,7 @@ export async function boot() {
       camps,
       base,
       zombies: city.zombies,
+      companion: activeCompanion(survivors, player),
     };
   }
   function hudState() {

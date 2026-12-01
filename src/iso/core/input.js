@@ -91,6 +91,7 @@ export function attachInput(deps) {
     toast,
     useItem,
     equipWeapon,
+    healCompanion,
     doRespawn,
     doSave,
     updateInteractionTarget,
@@ -179,6 +180,7 @@ export function attachInput(deps) {
     if (e.code === "KeyR" && combat.dead) doRespawn();
     if (e.code === "KeyQ") useItem("can");
     if (e.code === "KeyH") useItem("meds");
+    if (e.code === "KeyL") healCompanion();
     if (e.code === "F6") {
       hlLab.toggle();
       e.preventDefault();

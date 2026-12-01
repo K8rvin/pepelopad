@@ -156,6 +156,15 @@ export function createMap({ minimapCanvas, bigRoot, city }) {
       g.moveTo(r, -r);
       g.lineTo(-r, r);
       g.stroke();
+    } else if (kind === "companion") {
+      g.fillStyle = "#10141a";
+      g.beginPath();
+      g.arc(0, 0, r + 2, 0, 7);
+      g.fill();
+      g.fillStyle = "#a6e83c";
+      g.beginPath();
+      g.arc(0, 0, r, 0, 7);
+      g.fill();
     }
     g.restore();
   }
@@ -257,6 +266,16 @@ export function createMap({ minimapCanvas, bigRoot, city }) {
     if (marker) {
       const p = worldToMap(marker.x, marker.y, v);
       icon(g, p.x, p.y, "marker", 5);
+    }
+    if (s.companion) {
+      const cp = worldToMap(s.companion.x, s.companion.y, v);
+      icon(g, cp.x, cp.y, "companion", labels ? 5 : 3.5);
+      if (labels) {
+        g.fillStyle = "#a6e83c";
+        g.font = "bold 11px monospace";
+        g.textAlign = "center";
+        g.fillText(s.companion.name || "Спутник", cp.x, cp.y - 10);
+      }
     }
     const pp = worldToMap(s.player.x, s.player.y, v);
     icon(g, pp.x, pp.y, "player", labels ? 5 : 3.5);

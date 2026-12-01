@@ -337,7 +337,8 @@ export function applySave(
       survivor.y = saved.y;
       survivor.floor = saved.level || 0;
       survivor.hp = saved.hp;
-      survivor.state = saved.state;
+      // пассажир не переживает загрузку вне машины — снова следует (этап 104)
+      survivor.state = saved.state === "riding" ? "following" : saved.state;
       survivor.campId = saved.campId || null;
       survivor.walkPh = saved.walkPh || 0;
     }

@@ -8,7 +8,7 @@ import { clockText } from "../systems/survival.js";
 import { noiseProfile } from "../systems/stealth.js";
 import { fuelText } from "../systems/vehicles.js";
 import { campNear, campDef } from "../systems/camps.js";
-import { followingSurvivor } from "../systems/survivors.js";
+import { followingSurvivor, ridingSurvivor } from "../systems/survivors.js";
 
 // Сборщик состояния HUD (этап 91: перенесено из main.js без изменения
 // поведения). deps: combat, survival, inv, player, veh, camps, survivors,
@@ -67,6 +67,7 @@ export function buildHudState(deps) {
     infectionStage: player.infectionStage || 0,
     stealth: noiseProfile(player),
     companion,
+    passenger: ridingSurvivor(survivors)?.name || null,
   };
 }
 
@@ -173,7 +174,11 @@ export function createHud({ hudRoot, toastsRoot, debugRoot, deathRoot }) {
     // хотбар: Q — еда, H — бинт, факел; в машине — скорость и топливо
     let hb;
     if (s.inCar) {
-      hb = `<span class="hb car">Авто · ${Math.abs(s.speed * 3.6).toFixed(0)} км/ч · ${s.fuel}</span>`;
+      hb =
+        `<span class="hb car">Авто · ${Math.abs(s.speed * 3.6).toFixed(0)} км/ч · ${s.fuel}</span>` +
+        (s.passenger
+          ? `<span class="hb lit">Пассажир: ${s.passenger}</span>`
+          : "");
     } else {
       hb =
         `<span class="hb">${s.weapon ? `${s.weapon.icon} ${s.weapon.name}` : ""}</span>` +

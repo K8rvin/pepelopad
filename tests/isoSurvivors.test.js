@@ -18,7 +18,7 @@ describe("сопровождение выживших", () => {
     expect(survivorCommandHint("stranded")).toBe("E — помочь");
   });
 
-  it("следует, ждёт и остаётся на месте при посадке в машину", () => {
+  it("следует, ждёт и садится в машину за игроком", () => {
     const city = createCity(11, 9);
     const camps = createCamps(city);
     const survivors = createSurvivors(city);
@@ -32,9 +32,10 @@ describe("сопровождение выживших", () => {
     updateSurvivors(survivors, city, player, camps, 0.5);
     expect(nina.x).toBe(x);
     toggleSurvivor(nina);
-    const events = updateSurvivors(survivors, city, player, camps, 0.05, true);
-    expect(nina.state).toBe("waiting");
-    expect(events[0].type).toBe("leftBehind");
+    const car = { x: 118, y: 118, axis: "x", heading: 0, v: 0 };
+    const events = updateSurvivors(survivors, city, player, camps, 0.05, car);
+    expect(nina.state).toBe("riding");
+    expect(events.some((e) => e.type === "board")).toBe(true);
   });
 
   it("зомби могут убить обычного спутника, но критическая Нина не блокирует кампанию", () => {
