@@ -7,9 +7,6 @@ test("анимация удара: только кадры персонажа, �
   await page.waitForFunction(() => window.__city?.spawn, null, {
     timeout: 30000,
   });
-  expect(await page.evaluate(() => window.__city.getMeleeStyle())).toBe(
-    "weapon",
-  );
   const attackFrames = await page.evaluate(async () => {
     const url = performance
       .getEntriesByType("resource")
@@ -69,11 +66,4 @@ test("анимация удара: только кадры персонажа, �
     "bat",
   );
   expect(await page.evaluate(() => window.__city.combat.swingRange)).toBe(1.8);
-  await page.keyboard.press("F7");
-  expect(await page.evaluate(() => window.__city.getMeleeStyle())).toBe("arc");
-  await swingShot(".cache/melee_bat_clean.png");
-  await page.keyboard.press("F7");
-  expect(await page.evaluate(() => window.__city.getMeleeStyle())).toBe(
-    "weapon",
-  );
 });

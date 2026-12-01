@@ -1449,7 +1449,6 @@ export function renderWorld({
     zoom,
     toX,
     toY,
-    meleeStyle,
   });
   drawOverlayPass({
     ctx,
@@ -1507,7 +1506,6 @@ function drawDepthItems({
   zoom,
   toX,
   toY,
-  meleeStyle,
 }) {
   // трупы и стрелы в полёте
   if (combat) {
@@ -1709,15 +1707,7 @@ function drawDepthItems({
     }
     const attackFrame = PLAYER_ATTACK_FRAMES[combat.swingWeapon];
     if (combat.swingT > 0 && !(attackFrame && SPRTEX[attackFrame.key]))
-      R.drawCalls += drawMeleeSwing(
-        ctx,
-        player,
-        combat,
-        toX,
-        toY,
-        zoom,
-        meleeStyle,
-      );
+      R.drawCalls += drawMeleeSwing(ctx, player, combat, toX, toY, zoom);
   }
 }
 
@@ -2680,17 +2670,6 @@ function tintedZombie(img, tint) {
     zTintCache.set(tint, c);
   }
   return c;
-}
-
-// лаборатория анимации удара (F7): weapon — оружие в руке + след + выпад,
-// arc — прежняя дуга-индикатор + выпад; выбор — playtest-ом пользователя
-let meleeStyle = "weapon";
-export function getMeleeStyle() {
-  return meleeStyle;
-}
-export function setMeleeStyle(s) {
-  meleeStyle = s === "arc" ? "arc" : "weapon";
-  return meleeStyle;
 }
 
 function drawStealthNoise(ctx, player, toX, toY, zoom) {

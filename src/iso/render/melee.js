@@ -44,40 +44,15 @@ export function meleeSwingGeometry(actor, swing, phase) {
   };
 }
 
-export function drawMeleeSwing(
-  ctx,
-  actor,
-  swing,
-  toX,
-  toY,
-  zoom,
-  style = "weapon",
-) {
+// Процедурный взмах оружием в руке — fallback для кулаков/оружия без
+// спрайт-кадра. Для нож/биты рисуется кадр персонажем (PLAYER_ATTACK_FRAMES
+// в drawActor); выбор закреплён, лаборатория F7 удалена (этап 53).
+export function drawMeleeSwing(ctx, actor, swing, toX, toY, zoom) {
   const t = 1 - swing.swingT / MELEE_SWING_TIME;
   const project = (p) => {
     const s = w2s(p.x, p.y, SWING_HEIGHT);
     return { x: toX(s.x), y: toY(s.y) };
   };
-  if (style === "arc") {
-    const kind = swing.swingWeapon || "knife";
-    const weapon = WEAPONS[kind] || NPC_WEAPONS[kind] || FISTS;
-    const range = swing.swingRange ?? weapon.range;
-    const k = swing.swingT / MELEE_SWING_TIME;
-    ctx.strokeStyle = `rgba(236,229,208,${0.75 * k})`;
-    ctx.lineWidth = 3 * zoom;
-    ctx.beginPath();
-    for (let i = 0; i <= 24; i++) {
-      const a = swing.swingAng - MELEE_ARC + (2 * MELEE_ARC * i) / 24;
-      const p = project({
-        x: actor.x + Math.cos(a) * range,
-        y: actor.y + Math.sin(a) * range,
-      });
-      if (!i) ctx.moveTo(p.x, p.y);
-      else ctx.lineTo(p.x, p.y);
-    }
-    ctx.stroke();
-    return 1;
-  }
   const kind = swing.swingWeapon || "knife";
   const geometry = meleeSwingGeometry(actor, swing, t);
   const shoulder = project(geometry.shoulder);

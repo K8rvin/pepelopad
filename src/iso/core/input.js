@@ -88,8 +88,6 @@ export function attachInput(deps) {
     setCampTarget,
     isPaused,
     setPaused,
-    getMeleeStyle,
-    setMeleeStyle,
     toast,
     useItem,
     equipWeapon,
@@ -187,13 +185,6 @@ export function attachInput(deps) {
     }
     if (e.code === "F8") {
       setDebugSolids(!getDebugSolids());
-      e.preventDefault();
-    }
-    if (e.code === "F7") {
-      const s = setMeleeStyle(getMeleeStyle() === "weapon" ? "arc" : "weapon");
-      toast(
-        `Анимация удара: ${s === "weapon" ? "оружие в руке + след" : "дуга-индикатор"}`,
-      );
       e.preventDefault();
     }
     if (e.code === "Digit1") equipWeapon("bow");

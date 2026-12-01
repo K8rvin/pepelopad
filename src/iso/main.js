@@ -24,8 +24,6 @@ import {
   createRenderer,
   bakeVignette,
   renderWorld,
-  getMeleeStyle,
-  setMeleeStyle,
 } from "./render/renderer.js";
 import { createLighting, fitLighting } from "./render/lighting.js";
 import { litQueueSize, buildingLitCanvas } from "./render/buildings.js";
@@ -848,8 +846,6 @@ export async function boot() {
     setCampTarget: (v) => (campTarget = v),
     isPaused: () => paused,
     setPaused,
-    getMeleeStyle,
-    setMeleeStyle,
     toast,
     useItem,
     equipWeapon,
@@ -899,8 +895,6 @@ export async function boot() {
     setTod: (v) => (survival.tod = v),
     setHighlight,
     getHighlight: () => highlightVariant,
-    getMeleeStyle,
-    setMeleeStyle,
     skills,
     veh,
     gainXp: skillXp,
