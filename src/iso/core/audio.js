@@ -113,6 +113,10 @@ export function createAudio() {
       noise({ dur: 0.12, g: 0.3, type: "highpass", f: 2200, f2: 500 });
       tone({ f: 220, f2: 90, type: "triangle", dur: 0.1, g: 0.2 });
     },
+    gunshot: () => {
+      noise({ dur: 0.16, g: 0.5, f: 1800, f2: 300 });
+      tone({ f: 160, f2: 50, type: "square", dur: 0.12, g: 0.3 });
+    },
     hit: () => {
       noise({ dur: 0.08, g: 0.35, f: 320 });
       tone({ f: 130, f2: 70, dur: 0.06, g: 0.25 });

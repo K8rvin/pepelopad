@@ -232,6 +232,26 @@ const DRAW = {
     px(7, 8, 2, 3, C.white);
     px(5, 9, 6, 2, C.white);
   },
+  pistol({ px }) {
+    // пистолет: ствол сверху, рукоять снизу
+    px(3, 4, 11, 4, C.outline);
+    px(4, 5, 9, 2, C.metal);
+    px(4, 5, 9, 1, C.metalLight);
+    px(12, 5, 1, 2, C.metalDark);
+    px(5, 8, 3, 6, C.outline);
+    px(6, 8, 1, 5, C.woodDark);
+    px(4, 8, 1, 2, C.metalDark);
+  },
+  ammo({ px }) {
+    // три патрона: латунная гильза + свинцовый носик
+    for (let i = 0; i < 3; i++) {
+      const x = 4 + i * 4;
+      px(x, 5, 2, 8, C.outline);
+      px(x, 6, 2, 6, "#c8a24a");
+      px(x, 4, 2, 2, C.metalLight);
+      px(x, 12, 2, 1, C.metalDark);
+    }
+  },
   knife({ px }) {
     // клинок сверху-справа, рукоять снизу-слева
     px(10, 1, 4, 4, C.outline);

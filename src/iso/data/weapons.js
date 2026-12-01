@@ -45,6 +45,20 @@ export const WEAPONS = {
     noise: 3,
     knock: 0.2,
   },
+  // огнестрел (этап 101): hitscan по клику, тратит патроны, громкий шум —
+  // цена огневой мощи. Дальний бой без натяжения (в отличие от лука).
+  pistol: {
+    id: "pistol",
+    name: "Пистолет",
+    kind: "gun",
+    icon: "🔫",
+    dmg: 45,
+    range: 18,
+    cd: 0.35,
+    noise: 16,
+    knock: 0.3,
+    ammo: "ammo",
+  },
 };
 
 export const FISTS = {
@@ -124,3 +138,6 @@ export const THROWABLE_ITEMS = ["molotov"];
 
 // ближнее оружие, которым можно владеть через предмет инвентаря
 export const MELEE_ITEMS = ["bat", "knife"];
+
+// огнестрел, которым можно владеть через предмет инвентаря (этап 101)
+export const GUN_ITEMS = ["pistol"];

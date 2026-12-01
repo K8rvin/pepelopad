@@ -37,6 +37,8 @@ export function createCombat() {
     stuck: [], // {x, y, dx, dy, t, ttl} — воткнутые в мир стрелы
     meleeCd: 0, // кулдаун ближнего удара
     throwCd: 0, // кулдаун метательного оружия
+    gunCd: 0, // кулдаун огнестрела (этап 101)
+    tracers: [], // {x1, y1, x2, y2, t, ttl} — трассеры выстрелов
     swingT: 0, // анимация замаха
     swingAng: 0, // курсор удара (мировой угол)
     swingRange: 0, // дальность выполненного удара для рендера
@@ -327,6 +329,9 @@ export function updateCombat(
   C.releaseT = Math.max(0, (C.releaseT || 0) - dt);
   C.meleeCd = Math.max(0, (C.meleeCd || 0) - dt);
   C.throwCd = Math.max(0, (C.throwCd || 0) - dt);
+  C.gunCd = Math.max(0, (C.gunCd || 0) - dt);
+  for (const tr of C.tracers) tr.t += dt;
+  C.tracers = C.tracers.filter((tr) => tr.t < tr.ttl);
   C.swingT = Math.max(0, (C.swingT || 0) - dt);
   for (const s of C.stuck) s.t += dt;
   C.stuck = C.stuck.filter((s) => s.t < s.ttl);
@@ -665,6 +670,97 @@ export function meleeAttack(C, player, aim, city, weapon, mods = null) {
     }
   }
   return hits;
+}
+
+// выстрел огнестрела (этап 101): hitscan по клику, тратит патроны, громкий шум.
+// Возвращает true, если выстрел ушёл (для XP стрельбы).
+export function fireGun(C, player, aim, inv, city, weapon, mods = null) {
+  if (C.dead || C.gunCd > 0) return false;
+  if (countItem(inv, weapon.ammo) < 1) {
+    C.noArrowsT = 1.2; // общий индикатор «нет боеприпасов»
+    return false;
+  }
+  C.gunCd = weapon.cd;
+  removeItem(inv, weapon.ammo, 1);
+  const lvl = player.floor || 0;
+  const dx = aim.x - player.x,
+    dy = aim.y - player.y;
+  const d = Math.hypot(dx, dy) || 1;
+  const ux = dx / d,
+    uy = dy / d;
+  const range = weapon.range;
+  let hx = player.x + ux * range,
+    hy = player.y + uy * range;
+  let hitZ = null;
+  const steps = Math.ceil(range / 0.25);
+  for (let i = 1; i <= steps && !hitZ; i++) {
+    const t = (i / steps) * range;
+    const nx = player.x + ux * t,
+      ny = player.y + uy * t;
+    if (solidInteriorAt(city, nx, ny, 0.05, lvl, true)) {
+      hx = nx;
+      hy = ny;
+      break;
+    }
+    for (const z of city.zombies) {
+      if (z.dead || (z.floor || 0) !== lvl) continue;
+      const zs = ZTYPES[z.type || "walker"].scale;
+      const zx = (z.x - z.y) * (TW / 2),
+        zy = (z.x + z.y) * (TH / 2);
+      const ax = (player.x - player.y) * (TW / 2),
+        ay = (player.x + player.y) * (TH / 2) - FLIGHT_H * ZH;
+      const bx = (nx - ny) * (TW / 2),
+        by = (nx + ny) * (TH / 2) - FLIGHT_H * ZH;
+      if (
+        segHitsRect(
+          ax,
+          ay,
+          bx,
+          by,
+          zx - 16 * zs,
+          zy - 74 * zs,
+          zx + 16 * zs,
+          zy,
+        )
+      ) {
+        hitZ = z;
+        hx = nx;
+        hy = ny;
+        break;
+      }
+    }
+  }
+  C.tracers.push({
+    x1: player.x,
+    y1: player.y,
+    x2: hx,
+    y2: hy,
+    t: 0,
+    ttl: 0.12,
+  });
+  C.releaseT = 0.15; // кадр выстрела
+  if (hitZ) {
+    C.onHit?.();
+    hurtZombie(C, hitZ, Math.round(weapon.dmg * (mods?.gunDmgK ?? 1)), {
+      dx: ux,
+      dy: uy,
+      x: hx,
+      y: hy,
+    });
+  }
+  // громкий выстрел привлекает зомби (цена огневой мощи)
+  for (const z of city.zombies) {
+    if (z.dead) continue;
+    if (Math.hypot(z.x - player.x, z.y - player.y) < weapon.noise) {
+      z.tx = player.x;
+      z.ty = player.y;
+      z.retarget = 0;
+      z.alertT = 6;
+      z.propagated = false;
+    }
+  }
+  C.onShot?.(weapon.id);
+  return true;
 }
 
 export function respawn(C, player, spawnX, spawnY) {

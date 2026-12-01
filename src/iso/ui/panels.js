@@ -1,7 +1,7 @@
 // DOM-интерфейс: рюкзак (действия по клику на ячейку), обыск, крафт, персонаж.
 // Отделён от игрового цикла.
 import { ITEMS } from "../data/items.js";
-import { MELEE_ITEMS, THROWABLE_ITEMS } from "../data/weapons.js";
+import { MELEE_ITEMS, THROWABLE_ITEMS, GUN_ITEMS } from "../data/weapons.js";
 import { RECIPES } from "../data/recipes.js";
 import { CONTAINER_NAMES } from "../systems/loot.js";
 import { iconHtml } from "../render/icons.js";
@@ -114,7 +114,11 @@ export function createUI({
       );
     if (s.id === "torch")
       btns.push(`<button data-act="use">Зажечь / погасить</button>`);
-    if (MELEE_ITEMS.includes(s.id) || THROWABLE_ITEMS.includes(s.id))
+    if (
+      MELEE_ITEMS.includes(s.id) ||
+      THROWABLE_ITEMS.includes(s.id) ||
+      GUN_ITEMS.includes(s.id)
+    )
       btns.push(`<button data-act="equip">Взять в руки</button>`);
     if (!def.unique) btns.push(`<button data-act="drop">Выбросить</button>`);
     return `<div class="item-actions" data-slot="${i}">

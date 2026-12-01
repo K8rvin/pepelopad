@@ -1597,6 +1597,19 @@ function drawDepthItems({
     (a, b) => a.depth - b.depth || a.base - b.base || a.layer - b.layer,
   );
   for (const it of items) it.f();
+  // трассеры выстрелов (этап 101): яркая линия на высоте тела, быстро гаснет
+  for (const tr of combat?.tracers || []) {
+    const a = w2s(tr.x1, tr.y1, FLIGHT_H),
+      b = w2s(tr.x2, tr.y2, FLIGHT_H);
+    const k = Math.max(0, 1 - tr.t / tr.ttl);
+    ctx.strokeStyle = `rgba(255,220,140,${0.8 * k})`;
+    ctx.lineWidth = 1.5 * zoom;
+    ctx.beginPath();
+    ctx.moveTo(toX(a.x), toY(a.y));
+    ctx.lineTo(toX(b.x), toY(b.y));
+    ctx.stroke();
+    R.drawCalls++;
+  }
   if (showSolids) drawSolidDebug(ctx, city, toX, toY, zoom, vis);
 
   if (night) {

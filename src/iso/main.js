@@ -904,6 +904,7 @@ export async function boot() {
     levelFx,
     SPRTEX,
     frameMs: () => loop.getFrameMs(),
+    view: () => ({ W, H, zoom }),
     bakeQueueSize: () => R.bakeQueue.size + R.bldQueue.size + R.phQueue.size,
     litQueueSize,
     hasLit: (id) => {

@@ -37,6 +37,7 @@ export function buildHudState(deps) {
       { key: 2, id: "bat" },
       { key: 3, id: "knife" },
       { key: 4, id: "molotov" },
+      { key: 5, id: "pistol" },
     ].map((w) => ({
       ...w,
       name: WEAPONS[w.id].name,

@@ -12,6 +12,8 @@ export const ITEMS = {
   molotov: { name: "Коктейль Молотова", stack: 5, icon: "🔥" },
   bat: { name: "Бита", stack: 1, icon: "🏏" },
   knife: { name: "Нож", stack: 1, icon: "🔪" },
+  pistol: { name: "Пистолет", stack: 1, icon: "🔫" },
+  ammo: { name: "Патроны", stack: 60, icon: "🔫" },
   antibiotics: { name: "Антибиотики", stack: 5, icon: "💊", unique: true },
   insulin: { name: "Инсулин", stack: 2, icon: "💉", unique: true },
   battery: { name: "Батарея", stack: 2, icon: "🔋", unique: true },

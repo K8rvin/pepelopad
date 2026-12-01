@@ -21,6 +21,7 @@ import {
   throwMolotov,
   meleeAttack,
   releaseBow,
+  fireGun,
 } from "../systems/combat.js";
 import { weaponDef } from "../data/weapons.js";
 import { darknessFor } from "../systems/survival.js";
@@ -198,6 +199,7 @@ export function attachInput(deps) {
     if (e.code === "Digit2") equipWeapon("bat");
     if (e.code === "Digit3") equipWeapon("knife");
     if (e.code === "Digit4") equipWeapon("molotov");
+    if (e.code === "Digit5") equipWeapon("pistol");
     if (e.code === "KeyM") {
       if (ui.isOpen()) ui.close();
       map.open();
@@ -450,7 +452,7 @@ export function attachInput(deps) {
       )
         return;
       e.preventDefault();
-      const owned = ["bow", "bat", "knife", "molotov"].filter(
+      const owned = ["bow", "bat", "knife", "molotov", "pistol"].filter(
         (id) => id === "bow" || countItem(inv, id) > 0,
       );
       if (!owned.length) return;
@@ -578,6 +580,27 @@ export function attachMouse(deps) {
         const hits = meleeAttack(combat, player, aim, city, w, getMods());
         audio.play(hits > 0 ? "meleeHit" : "swing");
         if (hits > 0) skillXp("melee", 6 * hits);
+        return;
+      }
+      if (w.kind === "gun") {
+        if (countItem(inv, w.ammo) < 1) {
+          say(comic, player.x, player.y, "Нет патронов!", "alert", 1.4);
+          audio.play("empty");
+          return;
+        }
+        const camS = w2s(cam.x, cam.y);
+        const aim = screenToWorld(
+          mouse.x,
+          mouse.y,
+          camS,
+          getW(),
+          getH(),
+          getZoom(),
+        );
+        if (fireGun(combat, player, aim, inv, city, w, getMods())) {
+          skillXp("archery", 2);
+          audio.play("gunshot");
+        }
         return;
       }
       if (countItem(inv, "arrow") < 1) {
