@@ -4,7 +4,12 @@
 import { clamp, mulberry32 } from "../core/rng.js";
 import { solidRectAt } from "../world/cityGen.js";
 import { buildingAtPoint, getInterior } from "../world/interiors.js";
-import { ZTYPES, ZOMBIE_CAP } from "../data/zombies.js";
+import {
+  ZTYPES,
+  ZOMBIE_CAP,
+  NPC_BORED_T,
+  NPC_IGNORE_T,
+} from "../data/zombies.js";
 import { hasLineOfSight, noiseProfile, WALL_LOUD_NOISE } from "./stealth.js";
 
 let rng = mulberry32(1);
@@ -143,6 +148,8 @@ export function spawnZombie(city, x, y, type = "walker") {
   z.moving = false;
   z.summonCd = null;
   z.propagated = false;
+  z.npcFixT = 0;
+  z.npcIgnoreT = 0;
   return z;
 }
 
@@ -195,6 +202,7 @@ export function updateZombies(
     }
     let target = player;
     let dp = Math.hypot(player.x - z.x, player.y - z.y);
+    let targetIsNpc = false;
     for (const survivor of survivors) {
       if (survivor.hidden || !["following", "waiting"].includes(survivor.state))
         continue;
@@ -202,15 +210,33 @@ export function updateZombies(
       if (sd < dp && sd < 18) {
         target = survivor;
         dp = sd;
+        targetIsNpc = false;
       }
     }
-    for (const n of npcs) {
-      if (n.hidden || (n.floor || 0) !== (z.floor || 0)) continue;
-      const nd = Math.hypot(n.x - z.x, n.y - z.y);
-      if (nd < dp && nd < 18) {
-        target = n;
-        dp = nd;
+    // предел агрессии к NPC (этап 99): после долгой fixation на бессмертном
+    // NPC зомби теряет интерес и временно их игнорирует
+    z.npcIgnoreT = Math.max(0, (z.npcIgnoreT || 0) - dt);
+    if (z.npcIgnoreT <= 0) {
+      for (const n of npcs) {
+        if (n.hidden || (n.floor || 0) !== (z.floor || 0)) continue;
+        const nd = Math.hypot(n.x - z.x, n.y - z.y);
+        if (nd < dp && nd < 18) {
+          target = n;
+          dp = nd;
+          targetIsNpc = true;
+        }
       }
+    }
+    if (targetIsNpc) {
+      z.npcFixT = (z.npcFixT || 0) + dt;
+      if (z.npcFixT > NPC_BORED_T) {
+        z.npcFixT = 0;
+        z.npcIgnoreT = NPC_IGNORE_T;
+        target = player;
+        dp = Math.hypot(player.x - z.x, player.y - z.y);
+      }
+    } else {
+      z.npcFixT = 0;
     }
     const gate = city.siegeGate;
     const gateDistance = gate

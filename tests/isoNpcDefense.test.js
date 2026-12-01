@@ -249,4 +249,18 @@ describe("агрессия зомби и баланс", () => {
     expect(boss.dead).toBe(false);
     expect(boss.hp).toBeGreaterThan(ZTYPES.boss.hp * 0.5);
   });
+
+  it("зомби теряет интерес к бессмертному NPC после fixation (этап 99)", () => {
+    const f = fixture();
+    const n = actor("oleg", 0, 0);
+    const z = spawn(f.city, 1, 0, "walker");
+    const player = { x: 30, y: 30, floor: 0, r: 0.35 };
+    z.alertT = 30;
+    z.tx = n.x;
+    z.ty = n.y;
+    for (let i = 0; i < 100; i++)
+      updateZombies(f.city, f.city.zombies, player, 0.1, 1, false, [], [n]);
+    // за 10 с fixation превысил 8 с → зомби временно игнорирует NPC
+    expect(z.npcIgnoreT).toBeGreaterThan(0);
+  });
 });

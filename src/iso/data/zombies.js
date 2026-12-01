@@ -55,6 +55,12 @@ export const ZTYPES = {
 // смесь при генерации города: бегун ~12%, остальные ходоки
 export const GEN_RUNNER_CHANCE = 0.12;
 
+// Предел агрессии к NPC (этап 99): сюжетные NPC бессмертны, поэтому зомби
+// теряет к ним интерес после NPC_BORED_T секунд fixation и NPC_IGNORE_T секунд
+// их игнорирует (переключается на игрока/бродит) — «вечный танк» уходит.
+export const NPC_BORED_T = 8;
+export const NPC_IGNORE_T = 6;
+
 // смесь ночного притока по дню: громилы с 3-го дня
 export function nightType(day, roll) {
   if (day >= 3 && roll < 0.15) return "brute";
