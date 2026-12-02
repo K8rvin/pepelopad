@@ -10,6 +10,7 @@ import { createEquipment } from "../systems/equipment.js";
 import { createWeather, serializeWeather } from "../systems/weather.js";
 import { serializeLearning, restoreLearning } from "../systems/learning.js";
 import { normalizeWeaponUpgrades } from "../systems/weaponUpgrades.js";
+import { ensureHeldWeapon } from "../systems/weaponOwnership.js";
 
 const SKEY = "pepelopad_city_v8";
 const OLD_KEYS = [
@@ -367,6 +368,7 @@ export function applySave(
   inv.slots = data.inv;
   inv.size = data.inv.length;
   inv.nextInstanceId = data.instanceSeq || 1;
+  ensureHeldWeapon(player, inv);
   loot.opened = worldOk ? new Map(data.opened) : new Map();
   if (quests && data.quests) {
     if (data.quests.states) Object.assign(quests, createQuests(data.quests));

@@ -25,6 +25,7 @@ import {
   fireGun,
 } from "../systems/combat.js";
 import { weaponStats } from "../systems/weaponUpgrades.js";
+import { ensureHeldWeapon } from "../systems/weaponOwnership.js";
 import { darknessFor } from "../systems/survival.js";
 import { followingSurvivor, toggleSurvivor } from "../systems/survivors.js";
 import { foundBase } from "../systems/base.js";
@@ -548,6 +549,7 @@ export function attachMouse(deps) {
       !campaign.dialogue.conversation &&
       !documentReader.isOpen()
     ) {
+      ensureHeldWeapon(player, inv);
       const w = weaponStats(player);
       if (w.kind === "throwable") {
         const camS = w2s(cam.x, cam.y);

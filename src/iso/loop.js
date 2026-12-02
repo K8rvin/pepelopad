@@ -1,3 +1,5 @@
+import { ensureHeldWeapon } from "./systems/weaponOwnership.js";
+
 // Игровой цикл (этап 91): tick/frame перенесены из main.js без изменения
 // поведения. Состояние, принадлежащее только циклу (таймеры, EMA fps/ms,
 // флаги ночи/погони, автосейв), живёт здесь; разделяемое изменяемое состояние
@@ -144,6 +146,8 @@ export function createLoop(deps) {
       documentOpen: documentReader.isOpen(),
     });
     reportGameplay(simulationPaused);
+    if (ensureHeldWeapon(player, inv))
+      toast("Оружие отсутствует. В руках кулаки.");
     if (simulationPaused) {
       const aim0 = aimPoint();
       renderWorld(renderPayload(aim0, night, t));

@@ -106,12 +106,23 @@ test("побочное спасение: Толя освобождён, след
     window.__city.campaign.executeEffects({ startQuest: "s_tolya" }),
   );
   await object(page, "market_laundry");
+  await page.waitForFunction(
+    () =>
+      window.__city.interactions.objects.find(
+        (object) => object.id === "market_laundry",
+      ).done,
+  );
   await page.evaluate(() => {
     const c = window.__city;
     const s = c.survivors.find((s) => s.id === "tolya");
     c.teleport(s.x, s.y + 0.7);
   });
   await page.keyboard.press("KeyE");
+  await page.waitForFunction(
+    () =>
+      window.__city.survivors.find((survivor) => survivor.id === "tolya")
+        .state === "following",
+  );
   await page.evaluate(() => {
     const c = window.__city;
     const container = c.loot.containers.find(

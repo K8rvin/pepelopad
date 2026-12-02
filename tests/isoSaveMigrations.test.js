@@ -276,6 +276,7 @@ describe("сейв v8: round-trip мировых дельт и прогресс�
     world.stats.deaths = 2;
     world.stats.distance = 123.4;
     addItem(world.inv, "can", 3);
+    addItem(world.inv, "bat", 1);
     gainXp(world.skills, "archery", 500);
     saveGame(world);
 
@@ -454,5 +455,21 @@ describe("сейв v8: модификации оружия", () => {
     const legacy = worldStub(emptyCity());
     applySave(data, legacy);
     expect(legacy.player.weaponUpgrades).toEqual({});
+  });
+
+  it("при загрузке недоступное оружие заменяется кулаками без потери модификации", () => {
+    const data = saveBody();
+    data.player.weapon = "bat";
+    data.player.weaponUpgrades = { bat: true };
+    data.inv = [];
+    const world = worldStub(emptyCity());
+    applySave(data, world);
+    expect(world.player.weapon).toBe("fists");
+    expect(world.player.weaponUpgrades).toEqual({ bat: true });
+
+    data.inv = [{ id: "bat", n: 1 }];
+    const armed = worldStub(emptyCity());
+    applySave(data, armed);
+    expect(armed.player.weapon).toBe("bat");
   });
 });

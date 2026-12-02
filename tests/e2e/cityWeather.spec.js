@@ -26,15 +26,7 @@ test("дождь, холод, усталость и укрытие сохран�
     c.teleport(building.x + building.w / 2, building.y + building.h / 2);
   });
   await page.waitForFunction(() => window.__city.weather.cold < 90);
-  const before = await page.evaluate(() => {
-    const c = window.__city;
-    c.save();
-    return {
-      rain: c.weather.rain,
-      fatigue: c.weather.fatigue,
-      cold: c.weather.cold,
-    };
-  });
+  await page.evaluate(() => window.__city.save());
   await page.goto("/?intro=0&nb=9");
   await page.waitForFunction(() => window.__city?.weather);
   const after = await page.evaluate(() => ({
@@ -42,9 +34,10 @@ test("дождь, холод, усталость и укрытие сохран�
     fatigue: window.__city.weather.fatigue,
     cold: window.__city.weather.cold,
   }));
-  expect(after.rain).toBeCloseTo(before.rain, 1);
-  expect(after.fatigue).toBeCloseTo(before.fatigue, 1);
-  expect(Math.abs(after.cold - before.cold)).toBeLessThan(2);
+  const saved = await page.evaluate(
+    () => JSON.parse(localStorage.getItem("pepelopad_city_v8")).weather,
+  );
+  expect(after).toEqual(saved);
   expect(after.cold).toBeGreaterThan(0);
   expect(errors).toEqual([]);
 });

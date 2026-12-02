@@ -65,10 +65,10 @@ test("Молотов: крафт, бросок мышью, огонь и сох�
   expect(
     await page.evaluate(() => window.__city.skills.skills.archery.xp),
   ).toBe(0);
-  await page.evaluate(() => {
-    window.__city.give("molotov", 1);
-    window.__city.save();
-  });
+  expect(await page.evaluate(() => window.__city.player.weapon)).toBe("fists");
+  await page.evaluate(() => window.__city.give("molotov", 1));
+  await page.keyboard.press("Digit4");
+  await page.evaluate(() => window.__city.save());
   await page.goto("/");
   await page.waitForFunction(() => window.__city?.player, null, {
     timeout: 30000,
