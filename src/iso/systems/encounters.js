@@ -215,6 +215,26 @@ function setResolutionCooldown(state, card) {
   state.scanIn = 0;
 }
 
+function scheduleAfter(state, active, choiceId, after) {
+  if (!after || typeof after !== "object") return;
+  state.scheduled.push({
+    id: `${active.id}:after:${choiceId}`,
+    cardId: active.cardId,
+    choiceId,
+    remaining: Math.max(0.1, finite(after.delay, 30)),
+    message: after.message || null,
+    effects: clone(after.effects || {}),
+    spawns: materializeSpawns(active, after.spawn),
+    marker: after.marker
+      ? {
+          x: active.x + finite(after.marker.at?.[0]),
+          y: active.y + finite(after.marker.at?.[1]),
+          name: after.marker.name || active.name,
+        }
+      : null,
+  });
+}
+
 export function cancelEncounter(state, reason = "cancelled") {
   if (!state.active) return null;
   const active = state.active;
@@ -260,6 +280,19 @@ export function updateEncounters(state, dt, ctx = {}) {
   state.scanIn = decay(state.scanIn, dt);
   for (const [id, value] of Object.entries(state.cooldowns.cards))
     state.cooldowns.cards[id] = decay(value, dt);
+  const scheduledEvents = [];
+  for (const scheduled of state.scheduled) {
+    scheduled.remaining = decay(scheduled.remaining, dt);
+    if (scheduled.remaining <= 0)
+      scheduledEvents.push({ type: "scheduled", ...clone(scheduled) });
+  }
+  if (scheduledEvents.length) {
+    const ids = new Set(scheduledEvents.map((event) => event.id));
+    state.scheduled = state.scheduled.filter(
+      (scheduled) => !ids.has(scheduled.id),
+    );
+    return scheduledEvents;
+  }
 
   const player = playerFrom(ctx);
   if (state.active) {
@@ -390,6 +423,7 @@ export function chooseEncounter(state, choiceId, ctx = {}) {
     effects: clone(effects),
   };
   const complete = completeEncounter(state, outcome);
+  scheduleAfter(state, active, choiceId, effects.after);
   const events = [];
   if (consequenceSpawns.length)
     events.push({
@@ -420,6 +454,7 @@ export function serializeEncounters(state) {
     cooldowns: state.cooldowns,
     completed: state.completed,
     outcomes: state.outcomes,
+    scheduled: state.scheduled,
     serial: state.serial,
     elapsed: state.elapsed,
     attempt: state.attempt,
@@ -460,6 +495,7 @@ export function restoreEncounters(state, data) {
   state.cooldowns = { global: ENCOUNTER_LIMITS.initialCooldown, cards: {} };
   state.completed = [];
   state.outcomes = {};
+  state.scheduled = [];
   state.serial = 0;
   state.elapsed = 0;
   state.attempt = 0;
@@ -491,6 +527,28 @@ export function restoreEncounters(state, data) {
       state.serial = Math.max(state.serial, parsed.serial);
     }
   }
+  for (const saved of Array.isArray(data.scheduled) ? data.scheduled : []) {
+    if (!saved || typeof saved.id !== "string") continue;
+    const [encounterId, marker] = saved.id.split(":after:");
+    const parsed = validEncounterId(encounterId);
+    if (
+      !parsed ||
+      !marker ||
+      !state.completed.includes(encounterId) ||
+      !state.outcomes[encounterId]
+    )
+      continue;
+    state.scheduled.push({
+      id: saved.id,
+      cardId: parsed.cardId,
+      choiceId: String(saved.choiceId || marker),
+      remaining: Math.max(0, finite(saved.remaining, 0)),
+      message: saved.message || null,
+      effects: clone(saved.effects || {}),
+      spawns: clone(saved.spawns || []),
+      marker: clone(saved.marker || null),
+    });
+  }
   state.serial = Math.max(state.serial, Math.floor(finite(data.serial, 0)));
   state.elapsed = Math.max(0, finite(data.elapsed, 0));
   state.attempt = Math.max(0, Math.floor(finite(data.attempt, 0)));
@@ -516,6 +574,7 @@ export function createEncounters(seed = 1, saved = null) {
     cooldowns: { global: ENCOUNTER_LIMITS.initialCooldown, cards: {} },
     completed: [],
     outcomes: {},
+    scheduled: [],
     serial: 0,
     elapsed: 0,
     attempt: 0,

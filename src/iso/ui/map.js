@@ -339,7 +339,8 @@ export function createMap({ minimapCanvas, bigRoot, city }) {
       }
   }
 
-  function drawFog(g, v) {
+  function drawFog(g, v, visibility, floor = 0) {
+    if (visibility?.enhanced) return;
     if (fogCanvas.width !== v.w) fogCanvas.width = v.w;
     if (fogCanvas.height !== v.h) fogCanvas.height = v.h;
     fog.globalCompositeOperation = "source-over";
@@ -365,6 +366,38 @@ export function createMap({ minimapCanvas, bigRoot, city }) {
     }
     fog.globalCompositeOperation = "source-over";
     g.drawImage(fogCanvas, 0, 0);
+    if (visibility) {
+      fog.globalCompositeOperation = "source-over";
+      fog.clearRect(0, 0, v.w, v.h);
+      quad(fog, v, 0, 0, SIZE, SIZE);
+      fog.fillStyle = "rgba(3,8,10,.56)";
+      fog.fill();
+      fog.globalCompositeOperation = "destination-out";
+      for (let cy = 0; cy < exploreH; cy++)
+        for (let cx = 0; cx < exploreW; cx++) {
+          const x = cx * EXPLORE_CELL;
+          const y = cy * EXPLORE_CELL;
+          if (
+            !visibility.isVisiblePoint(
+              x + EXPLORE_CELL / 2,
+              y + EXPLORE_CELL / 2,
+              floor,
+            )
+          )
+            continue;
+          quad(
+            fog,
+            v,
+            x,
+            y,
+            Math.min(SIZE, x + EXPLORE_CELL),
+            Math.min(SIZE, y + EXPLORE_CELL),
+          );
+          fog.fill();
+        }
+      fog.globalCompositeOperation = "source-over";
+      g.drawImage(fogCanvas, 0, 0);
+    }
     drawRoads(g, v);
   }
 
@@ -552,7 +585,7 @@ export function createMap({ minimapCanvas, bigRoot, city }) {
     g.globalAlpha = 1;
     g.clearRect(0, 0, v.w, v.h);
     drawStatic(g, v);
-    drawFog(g, v);
+    drawFog(g, v, s.visibility, s.player.floor || 0);
     hitTargets = detailed ? [] : hitTargets;
     const labels = [];
     const label = (text, p, color, priority = 5) => {
@@ -563,7 +596,7 @@ export function createMap({ minimapCanvas, bigRoot, city }) {
     if (filters.threats && s.zombies) {
       let n = 0;
       for (const z of s.zombies) {
-        if (z.dead) continue;
+        if (z.dead || (s.visibility && !s.visibility.isVisible(z))) continue;
         const distance = Math.hypot(z.x - player.x, z.y - player.y);
         if (distance > 150) continue;
         const p = worldToMap(z.x, z.y, v);
@@ -617,7 +650,11 @@ export function createMap({ minimapCanvas, bigRoot, city }) {
       }
     }
 
-    if (filters.car && s.car) {
+    if (
+      filters.car &&
+      s.car &&
+      (!s.visibility || s.visibility.isVisible(s.car))
+    ) {
       const w = entityPoint(s.car),
         p = worldToMap(w.x, w.y, v);
       if (visible(p, v)) {
@@ -629,7 +666,11 @@ export function createMap({ minimapCanvas, bigRoot, city }) {
       }
     }
 
-    if (filters.companion && s.companion) {
+    if (
+      filters.companion &&
+      s.companion &&
+      (!s.visibility || s.visibility.isVisible(s.companion))
+    ) {
       const p = worldToMap(s.companion.x, s.companion.y, v);
       if (visible(p, v)) {
         const name = s.companion.name || "Спутник";

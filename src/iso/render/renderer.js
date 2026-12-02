@@ -39,6 +39,7 @@ import { FLIGHT_H } from "../systems/combat.js";
 import { noiseProfile } from "../systems/stealth.js";
 import { queryBuildings, queryObjects } from "../world/staticIndex.js";
 import { drawEquipment } from "./equipment.js";
+import { VISIBILITY_CELL, VISIBILITY_RANGE } from "../world/visibility.js";
 
 const RENDER_STATIC_TYPES = [
   "trees",
@@ -298,6 +299,7 @@ function drawGroundPass({
 function collectCamps({
   ctx,
   city,
+  visibility,
   vis,
   push,
   R,
@@ -389,6 +391,7 @@ function collectCamps({
       if (
         survivor.hidden ||
         survivor.state === "rescued" ||
+        (visibility && !visibility.isVisible(survivor)) ||
         !vis(survivor.x, survivor.y, 50, 65)
       )
         continue;
@@ -409,6 +412,7 @@ function collectCamps({
       if (
         !object.visible ||
         object.kind === "door" ||
+        (object.encounterId && visibility && !visibility.isVisible(object)) ||
         !vis(object.x, object.y, 55, 55)
       )
         continue;
@@ -643,6 +647,7 @@ function collectActors({
   zombies,
   player,
   equipment,
+  visibility,
   R,
   inCar,
   combat,
@@ -659,6 +664,7 @@ function collectActors({
   if (!inside)
     city.cars.forEach((car, i) => {
       const cd = carDims(car);
+      if (visibility && !visibility.isVisible(car)) return;
       if (!vis(car.x + cd.w / 2, car.y + cd.h / 2, 130, 100)) return;
       push(carDepth(city, car, depthActors), 1, () =>
         drawCar(ctx, car, i, toX, toY, zoom),
@@ -666,7 +672,7 @@ function collectActors({
     });
   player._insideB = inside;
   for (const z of zombies) {
-    if (z.dead) continue;
+    if (z.dead || (visibility && !visibility.isVisible(z))) continue;
     // зомби другого этажа не рисуем (игрок upstairs/downstairs)
     if ((z.floor || 0) !== (player.floor || 0)) continue;
     if (!vis(z.x, z.y, 40, 55)) continue;
@@ -704,15 +710,16 @@ function collectActors({
   // перед южной стеной не оказывался за фасадом
   if (npcs)
     for (const n of npcs) {
+      n._drawn = false;
       if (n.hidden || !vis(n.x, n.y, 45, 60)) continue;
       const nb = inside || buildingAtPoint(city, n.x, n.y);
       // внутри здания при игроке снаружи NPC не рисуем (голос за дверью — да,
       // силуэт сквозь стену — нет); E у двери работает по координатам
       if (nb && nb !== inside) {
         R.interiorSkipped++;
-        n._drawn = false;
         continue;
       }
+      if (visibility && !visibility.isVisible(n)) continue;
       push(actorDepth(city, n), 2, () => {
         n._drawn = true;
         const p = w2s(n.x, n.y);
@@ -1247,12 +1254,51 @@ function collectBuildings({
   }
 }
 
+function drawVisibilityFog(ctx, visibility, player, toX, toY, zoom, W, H) {
+  if (!visibility || visibility.enhanced) return;
+  const floor = player.floor || 0;
+  const minX = Math.floor((player.x - VISIBILITY_RANGE) / VISIBILITY_CELL);
+  const maxX = Math.floor((player.x + VISIBILITY_RANGE) / VISIBILITY_CELL);
+  const minY = Math.floor((player.y - VISIBILITY_RANGE) / VISIBILITY_CELL);
+  const maxY = Math.floor((player.y + VISIBILITY_RANGE) / VISIBILITY_CELL);
+  ctx.fillStyle = "rgba(3,8,10,.48)";
+  for (let cy = minY; cy <= maxY; cy++)
+    for (let cx = minX; cx <= maxX; cx++) {
+      const x = cx * VISIBILITY_CELL;
+      const y = cy * VISIBILITY_CELL;
+      if (visibility.isVisiblePoint(x + 2, y + 2, floor)) continue;
+      const points = [
+        w2s(x, y),
+        w2s(x + VISIBILITY_CELL, y),
+        w2s(x + VISIBILITY_CELL, y + VISIBILITY_CELL),
+        w2s(x, y + VISIBILITY_CELL),
+      ];
+      if (
+        points.every(
+          (p) =>
+            toX(p.x) < -80 ||
+            toX(p.x) > W + 80 ||
+            toY(p.y) < -100 ||
+            toY(p.y) > H + 80,
+        )
+      )
+        continue;
+      ctx.beginPath();
+      ctx.moveTo(toX(points[0].x), toY(points[0].y));
+      for (let i = 1; i < points.length; i++)
+        ctx.lineTo(toX(points[i].x), toY(points[i].y));
+      ctx.closePath();
+      ctx.fill();
+    }
+}
+
 export function renderWorld({
   ctx,
   R,
   city,
   player,
   equipment,
+  visibility,
   zombies,
   groundSet,
   SPR,
@@ -1380,6 +1426,7 @@ export function renderWorld({
       !actor.hidden &&
       !actor.dead &&
       actor.visible !== false &&
+      (!visibility || visibility.isVisible(actor)) &&
       vis(actor.x, actor.y, 100, 100),
   );
   collectBuildings({
@@ -1439,6 +1486,7 @@ export function renderWorld({
     zombies,
     player,
     equipment,
+    visibility,
     R,
     inCar,
     combat,
@@ -1455,6 +1503,7 @@ export function renderWorld({
   collectCamps({
     ctx,
     city,
+    visibility,
     vis,
     push,
     R,
@@ -1503,6 +1552,7 @@ export function renderWorld({
     toX,
     toY,
   });
+  drawVisibilityFog(ctx, visibility, player, toX, toY, zoom, W, H);
   drawOverlayPass({
     ctx,
     R,

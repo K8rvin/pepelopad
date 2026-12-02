@@ -458,7 +458,7 @@ describe("сохранение и повторные визиты", () => {
         1000,
         suitableContext(ENCOUNTER_CARD_MAP.injured_motorist),
       ),
-    ).toEqual([]);
+    ).toEqual([expect.objectContaining({ type: "scheduled" })]);
     expect(restored.active).toBeNull();
     expect(restored.completed).toEqual([active.id]);
   });
@@ -524,5 +524,42 @@ describe("сохранение и повторные визиты", () => {
     expect(state.active).toBeNull();
     expect(state.completed).toEqual([]);
     expect(state.outcomes).toEqual({});
+  });
+});
+
+describe("отложенные последствия", () => {
+  it("сохраняются после выбора, переживают restore и применяются один раз", () => {
+    const state = createEncounters(99);
+    const { ctx } = forceCard(state, "injured_motorist");
+    const result = state.choose("bandage_motorist", ctx);
+    expect(result.ok).toBe(true);
+    expect(state.scheduled).toHaveLength(1);
+    expect(state.scheduled[0].remaining).toBe(45);
+    expect(state.update(44, ctx)).toEqual([]);
+
+    const restored = createEncounters(1, state.serialize());
+    expect(restored.scheduled).toHaveLength(1);
+    const events = restored.update(2, ctx);
+    expect(events).toHaveLength(1);
+    expect(events[0]).toMatchObject({
+      type: "scheduled",
+      cardId: "injured_motorist",
+      choiceId: "bandage_motorist",
+      effects: {
+        flag: "enc_motorist_returned",
+        trust: { camp: "motel", n: 2 },
+      },
+    });
+    expect(restored.scheduled).toEqual([]);
+    expect(restored.update(2, ctx)).toEqual([]);
+    expect(restored.completed).toEqual([result.encounterId]);
+  });
+
+  it("радиозов получает отложенную новую метку продолжения", () => {
+    const choice = ENCOUNTER_CARD_MAP.radio_call.dialogue.choices.find(
+      (entry) => entry.id === "answer_radio",
+    );
+    expect(choice.effects.after.delay).toBeGreaterThan(0);
+    expect(choice.effects.after.marker.name).toBe("Второй радиосигнал");
   });
 });

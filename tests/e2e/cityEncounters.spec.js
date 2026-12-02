@@ -139,3 +139,72 @@ test("активная встреча восстанавливается без 
   expect(await page.evaluate(() => window.__city.encounters.active)).toBeNull();
   expect(errors).toEqual([]);
 });
+
+test("отложенное последствие переживает сейв и применяется один раз", async ({
+  page,
+}) => {
+  const errors = [];
+  page.on("pageerror", (error) => errors.push(error.stack));
+  await page.goto("/?new=1&intro=0&nb=9");
+  await page.waitForFunction(() => window.__city?.encounters);
+  await page.evaluate(() => {
+    const c = window.__city;
+    c.quests.states = {};
+    c.quests.done = ["m01", "m02"];
+    const building = c.city.buildings.find(
+      (b) => !b.locationId && b.floors === 1 && b.w > 10 && b.h > 9,
+    );
+    c.teleport(building.x + building.w / 2, building.y + building.h / 2);
+    for (const id of [
+      "locked_survivor",
+      "marauder_cache",
+      "radio_call",
+      "barricaded_house",
+      "lost_companion",
+      "trader_request",
+      "false_safety",
+    ])
+      c.encounters.cooldowns.cards[id] = 10000;
+    c.encounters.cooldowns.global = 0;
+    c.encounters.scanIn = 0;
+    c.give("meds", 2);
+  });
+  await page.waitForFunction(
+    () => window.__city.encounters.active?.cardId === "injured_motorist",
+  );
+  await talk(page);
+  const trustBefore = await page.evaluate(
+    () => window.__city.camps.find((camp) => camp.id === "motel").trust,
+  );
+  await page
+    .locator("#dlg button")
+    .filter({ hasText: "Перевязать рану" })
+    .click();
+  expect(
+    await page.evaluate(() => window.__city.encounters.scheduled),
+  ).toHaveLength(1);
+  const trustImmediate = await page.evaluate(
+    () => window.__city.camps.find((camp) => camp.id === "motel").trust,
+  );
+  expect(trustImmediate).toBe(trustBefore + 5);
+  await page.evaluate(() => window.__city.save());
+  await page.goto("/?intro=0&nb=9");
+  await page.waitForFunction(() => window.__city?.encounters);
+  expect(
+    await page.evaluate(() => window.__city.encounters.scheduled),
+  ).toHaveLength(1);
+  await page.evaluate(() => {
+    window.__city.encounters.scheduled[0].remaining = 0.2;
+  });
+  await page.waitForFunction(
+    () => window.__city.story.flags.enc_motorist_returned,
+  );
+  expect(
+    await page.evaluate(() => ({
+      trust: window.__city.camps.find((camp) => camp.id === "motel").trust,
+      scheduled: window.__city.encounters.scheduled.length,
+      followers: window.__city.survivors.filter((s) => s.encounterId).length,
+    })),
+  ).toEqual({ trust: trustImmediate + 2, scheduled: 0, followers: 1 });
+  expect(errors).toEqual([]);
+});

@@ -162,6 +162,15 @@ export const ENCOUNTER_CARDS = [
             trust: { camp: "motel", n: 5 },
             follow: "motorist",
             message: "Автомобилист отдал канистру и теперь держится рядом.",
+            after: {
+              delay: 45,
+              effects: {
+                flag: "enc_motorist_returned",
+                trust: { camp: "motel", n: 2 },
+              },
+              message:
+                "Автомобилист добрался до мотеля и рассказал жителям о твоей помощи.",
+            },
             spawn: [
               {
                 kind: "zombie",
@@ -364,6 +373,13 @@ export const ENCOUNTER_CARDS = [
             flag: "enc_radio_answered",
             message:
               "Голос назвал условный знак. Неподалёку кто-то вышел на связь второй раз.",
+            after: {
+              delay: 30,
+              effects: { flag: "enc_radio_second_signal" },
+              marker: { at: [9, -4], name: "Второй радиосигнал" },
+              message:
+                "Радист снова вышел на связь и оставил новые координаты. История не закончилась.",
+            },
             spawn: [
               {
                 kind: "npc",

@@ -13,7 +13,13 @@ import {
   solidRectAt,
   tileAt,
 } from "./world/cityGen.js";
-import { loadAssets, SPRTEX } from "./render/assets.js";
+import {
+  loadAssets,
+  SPRTEX,
+  ensureAssetGroup,
+  scheduleAssetWarmup,
+  assetGroupStatus,
+} from "./render/assets.js";
 import { makeGroundSet, T_ASPHALT } from "./render/tiles.js";
 import { prewarmTextureTiles } from "./render/chunks.js";
 import {
@@ -190,6 +196,7 @@ import { createReadingPanel } from "./ui/reading.js";
 import { createEncounters } from "./systems/encounters.js";
 import { openDialogue } from "./systems/dialogue.js";
 import { ENCOUNTER_CARD_MAP } from "./data/encounters.js";
+import { createVisibility } from "./world/visibility.js";
 
 // фатальная ошибка: показываем отчёт вместо чёрного экрана, цикл останавливаем
 function fatal(err) {
@@ -308,6 +315,8 @@ export async function boot() {
     z.y = z.ty = z.homeY = spawn.y + Math.sin(a) * 14;
   }
   city.stream?.sync(player.x, player.y);
+  const visibility = createVisibility(city);
+  visibility.update(player);
   const cam = { x: player.x, y: player.y };
   const keys = {};
   // состояние кадра для обработчиков ввода и тика (объявлено до attachInput)
@@ -365,6 +374,7 @@ export async function boot() {
       settings.textScale,
     );
     document.body.classList.toggle("high-contrast", settings.contrast);
+    visibility.setEnhanced(settings.fogAssist);
   }
   applyPresentationSettings();
   const audio = createAudio();
@@ -451,6 +461,7 @@ export async function boot() {
         player.floor = 0;
       }
       buildSolidIndex(city);
+      visibility.update(player);
       city.stream?.sync(player.x, player.y);
       if (data.encounters)
         for (const event of encounters.restore(data.encounters))
@@ -610,20 +621,34 @@ export async function boot() {
     };
   }
 
-  function removeEncounterEntities(encounterId) {
+  function removeEncounterEntities(encounterId, entityIds = null) {
+    const matches = (entity) =>
+      entity.encounterId === encounterId &&
+      (!entityIds || entityIds.has(entity.id));
     for (let i = npcs.length - 1; i >= 0; i--)
-      if (npcs[i].encounterId === encounterId) npcs.splice(i, 1);
+      if (matches(npcs[i])) npcs.splice(i, 1);
     for (let i = interactions.objects.length - 1; i >= 0; i--)
-      if (interactions.objects[i].encounterId === encounterId)
-        interactions.objects.splice(i, 1);
+      if (matches(interactions.objects[i])) interactions.objects.splice(i, 1);
     for (let i = loot.containers.length - 1; i >= 0; i--)
-      if (loot.containers[i].encounterId === encounterId)
-        loot.containers.splice(i, 1);
+      if (matches(loot.containers[i])) loot.containers.splice(i, 1);
   }
 
-  function spawnEncounterEntities(encounterId, spawns) {
+  function spawnEncounterEntities(encounterId, spawns, consequence = false) {
     for (const spawn of spawns || []) {
       if (spawn.kind === "npc") {
+        if (consequence) {
+          if (survivors.some((survivor) => survivor.id === spawn.id)) continue;
+          survivors.push({
+            ...spawn,
+            r: 0.32,
+            hp: 60,
+            maxHp: 60,
+            sprite: "survivor",
+            state: "waiting",
+            hidden: false,
+          });
+          continue;
+        }
         if (npcs.some((npc) => npc.id === spawn.id)) continue;
         npcs.push({
           ...spawn,
@@ -687,9 +712,16 @@ export async function boot() {
       spawnEncounterEntities(
         event.encounter?.id || event.encounterId,
         event.spawns,
+        event.cause === "choice",
       );
     else if (event.type === "cancel")
       removeEncounterEntities(event.encounterId);
+    else if (event.type === "scheduled") {
+      campaign.executeEffects(event.effects);
+      spawnEncounterEntities(event.id, event.spawns, true);
+      if (event.marker) map.setMarker(event.marker);
+      if (event.message) toast(event.message, true);
+    }
   }
 
   function openEncounterDialogue() {
@@ -713,6 +745,9 @@ export async function boot() {
     const location = encounters.active
       ? { x: encounters.active.x, y: encounters.active.y }
       : null;
+    const initialEntityIds = new Set(
+      (encounters.active?.spawns || []).map((spawn) => spawn.id),
+    );
     const result = encounters.choose(choice.id, encounterContext());
     if (!result.ok) {
       const reasons = {
@@ -740,7 +775,7 @@ export async function boot() {
       });
       toast(`${npc.name} идёт с тобой. G — следовать или ждать.`);
     }
-    removeEncounterEntities(result.encounterId);
+    removeEncounterEntities(result.encounterId, initialEntityIds);
     if (location && ["radio_call", "false_safety"].includes(result.cardId)) {
       map.setMarker({
         ...location,
@@ -1277,6 +1312,8 @@ export async function boot() {
       player.y = y;
       cam.x = x;
       cam.y = y;
+      visibility.update(player);
+      if (buildingAtPoint(city, x, y)) ensureAssetGroup("furniture");
       city.stream?.sync(
         x,
         y,
@@ -1292,6 +1329,8 @@ export async function boot() {
     equipment,
     learning,
     encounters,
+    assets: { ensureGroup: ensureAssetGroup, status: assetGroupStatus },
+    visibility,
     veh,
     gainXp: skillXp,
     give: (id, n = 1) => addItem(inv, id, n),
@@ -1381,6 +1420,7 @@ export async function boot() {
       city,
       loot,
       mods,
+      visibility,
       veh,
       npcs,
       survivors,
@@ -1474,6 +1514,7 @@ export async function boot() {
       camps,
       base,
       zombies: city.zombies,
+      visibility,
       companion: activeCompanion(survivors, player),
       car: veh.inCar || veh.lastCar || null,
     };
@@ -1510,6 +1551,7 @@ export async function boot() {
         npcs,
         survivors,
         equipment,
+        visibility,
         interactions,
         frameState,
         story,
@@ -1553,6 +1595,7 @@ export async function boot() {
     survivors,
     siege,
     equipment,
+    visibility,
     veh,
     comic,
     barks,
@@ -1638,7 +1681,9 @@ export async function boot() {
   // intro=0 — служебный флаг для e2e, где вступление не нужно
   if (!loaded && params.get("intro") !== "0") campaign.talk("gg");
 
+  if (playerInside(city, player)) await ensureAssetGroup("furniture");
   await step(1, "Район проснулся. Удачи!");
+  scheduleAssetWarmup();
   loading.done();
   platform.loadingReady();
   requestAnimationFrame(loop.frame);

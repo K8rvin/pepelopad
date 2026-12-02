@@ -240,8 +240,32 @@ export function collectInteractionTarget(ctx, nearC) {
     frameState,
     campaign,
   } = ctx;
+  function storyVoiceNearby(npc) {
+    for (const lock of city.storyLocks || []) {
+      const object = interactions.objects.find((o) => o.id === lock.id);
+      if (!object || object.unlocked) continue;
+      const building = city.buildings.find((b) => b.id === lock.buildingId);
+      if (!building) continue;
+      const x = building.x + (lock.x1 + lock.x2) / 2;
+      const y = building.y + (lock.y1 + lock.y2) / 2;
+      if (
+        Math.hypot(npc.x - x, npc.y - y) < 2 &&
+        Math.hypot(player.x - x, player.y - y) < 2.2
+      )
+        return true;
+    }
+    return false;
+  }
+
   const candidates = [];
   const add = (kind, value, key = `${kind}:${value.id}`) => {
+    if (
+      ctx.visibility &&
+      ["npc", "survivor", "car", "object", "loot"].includes(kind) &&
+      !ctx.visibility.isVisible(value, player.floor || 0) &&
+      !(kind === "npc" && storyVoiceNearby(value))
+    )
+      return;
     const height =
       kind === "npc" || kind === "survivor"
         ? 1

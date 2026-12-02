@@ -25,8 +25,8 @@ test("NPC внутри здания не виден снаружи и виден
   // игрок внутри АЗС: Олег рисуется
   await page.evaluate(() => {
     const c = window.__city;
-    const b = c.city.buildings.find((k) => k.poi === "АЗС");
-    c.teleport(b.x + 4, b.y + 3);
+    const oleg = c.npcs.find((n) => n.id === "oleg");
+    c.teleport(oleg.x, oleg.y);
   });
   await page.waitForTimeout(400);
   expect(

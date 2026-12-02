@@ -121,6 +121,10 @@ export function createMenu({
           <input type="checkbox" data-set="contrast" ${s.contrast ? "checked" : ""}>
         </label>
         <label class="set-row check">
+          <span>Усиленная видимость (без тумана войны)</span>
+          <input type="checkbox" data-set="fogAssist" ${s.fogAssist ? "checked" : ""}>
+        </label>
+        <label class="set-row check">
           <span>Отладочная панель (F3)</span>
           <input type="checkbox" data-set="debug" ${s.debug ? "checked" : ""}>
         </label>
@@ -134,7 +138,7 @@ export function createMenu({
       inp.addEventListener("input", () => {
         const cur = { ...getSettings() };
         const key = inp.dataset.set;
-        if (["debug", "shake", "contrast"].includes(key))
+        if (["debug", "shake", "contrast", "fogAssist"].includes(key))
           cur[key] = inp.checked;
         else {
           cur[key] = Number(inp.value) / 100;

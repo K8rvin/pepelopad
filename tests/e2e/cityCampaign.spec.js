@@ -41,7 +41,7 @@ async function object(page, id, wait = 1200) {
   await page.evaluate((id) => {
     const c = window.__city;
     const o = c.interactions.objects.find((o) => o.id === id);
-    c.teleport(o.x, o.y + 0.8);
+    c.teleport(o.x, o.y);
   }, id);
   await page.waitForTimeout(100);
   await page.keyboard.press("KeyE");

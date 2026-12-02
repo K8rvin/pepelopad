@@ -19,7 +19,7 @@ async function object(page, id) {
   await page.evaluate((id) => {
     const c = window.__city;
     const o = c.interactions.objects.find((o) => o.id === id);
-    c.teleport(o.x, o.y + 1.2);
+    c.teleport(o.x, o.y + 0.1);
   }, id);
   await page.waitForTimeout(550);
 }

@@ -77,9 +77,11 @@ test("дальний сейв восстанавливает весь катал
       (z) => Math.hypot(z.x - c.player.x, z.y - c.player.y) > 180,
     );
     c.teleport(target.x, target.y);
+    for (const active of c.city.zombies) active.dead = true;
     const zombie = c.city.stream.getById(target.id);
     zombie.hp = 37;
     const dynamic = c.spawn(target.x + 3, target.y + 2, "runner");
+    dynamic.dead = true;
     const car = c.city.cars[0];
     car.x = target.x + 8;
     car.y = target.y + 6;

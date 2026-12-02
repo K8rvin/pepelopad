@@ -261,13 +261,14 @@ test("портреты: загрузка файлов, Лена→Маша и р
   page.on("pageerror", (e) => errors.push(e.stack));
   await page.goto("/?new=1&nb=9&intro=0");
   await page.waitForFunction(() => window.__city?.SPRTEX?.portrait_gg);
-  expect(
-    await page.evaluate(() =>
+  await page.waitForFunction(
+    () =>
       ["oleg", "vera", "sanych", "raya", "masha", "gg"].every(
         (id) => window.__city.SPRTEX[`portrait_${id}`]?.naturalWidth > 0,
       ),
-    ),
-  ).toBe(true);
+    null,
+    { timeout: 15000 },
+  );
 
   await page.evaluate(() => {
     const c = window.__city;

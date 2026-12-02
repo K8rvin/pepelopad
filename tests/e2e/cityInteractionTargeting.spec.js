@@ -20,7 +20,7 @@ test("курсор выбирает рацию вместо более близ�
     c.give("battery", 1);
     const radio = c.interactions.objects.find((o) => o.id === "gas_radio");
     const oleg = c.npcs.find((n) => n.id === "oleg");
-    c.teleport(radio.x, radio.y + 1);
+    c.teleport(radio.x, radio.y + 0.1);
     oleg.x = c.player.x + 0.4;
     oleg.y = c.player.y + 0.4;
     oleg.hidden = false;

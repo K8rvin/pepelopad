@@ -22,6 +22,7 @@ export function createLoop(deps) {
     survivors,
     siege,
     equipment,
+    visibility,
     veh,
     comic,
     barks,
@@ -117,6 +118,7 @@ export function createLoop(deps) {
   let wasChased = false;
   let saveT = 15;
   let streamT = 0;
+  let visibilityT = 0;
 
   function tick(t) {
     const dt = Math.min(0.05, (t - lastT) / 1000);
@@ -248,6 +250,11 @@ export function createLoop(deps) {
     }
     campaign.update(dt, veh.inCar);
     updateEncounterRuntime(dt);
+    visibilityT -= dt;
+    if (visibilityT <= 0) {
+      visibilityT = 0.2;
+      visibility.update(player);
+    }
     if (city.stream) {
       streamT -= dt;
       if (streamT <= 0) {

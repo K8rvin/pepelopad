@@ -46,6 +46,8 @@ describe("настройки", () => {
     expect(s.contrast).toBe(true);
     expect(mergeSettings({ textScale: 0.1 }).textScale).toBe(0.9);
     expect(mergeSettings({}).shake).toBe(true);
+    expect(mergeSettings({}).fogAssist).toBe(false);
+    expect(mergeSettings({ fogAssist: 1 }).fogAssist).toBe(true);
   });
   it("loadSettings: битый JSON → дефолты", () => {
     const st = mockStorage();

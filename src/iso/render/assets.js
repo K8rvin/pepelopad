@@ -162,6 +162,36 @@ export const SPRITE_FILES = {
   decor_papers: "assets/gen/decor_papers.png",
 };
 
+const GROUP_FILES = {
+  furniture: Object.fromEntries(
+    Object.entries(SPRITE_FILES).filter(([key]) => /^(furn_|decor_)/.test(key)),
+  ),
+  base: Object.fromEntries(
+    Object.entries(SPRITE_FILES).filter(([key]) =>
+      /^(base_|resident_|tent_)/.test(key),
+    ),
+  ),
+  brute: Object.fromEntries(
+    Object.entries(SPRITE_FILES).filter(([key]) =>
+      /^(brute_|matka_)/.test(key),
+    ),
+  ),
+  portraits: Object.fromEntries(
+    Object.entries(PORTRAIT_FILES).filter(
+      ([key]) => key !== "portrait_gg" && key !== "portrait_oleg",
+    ),
+  ),
+};
+const LAZY_KEYS = new Set(
+  Object.values(GROUP_FILES).flatMap((files) => Object.keys(files)),
+);
+const CORE_SPRITE_FILES = Object.fromEntries(
+  Object.entries(SPRITE_FILES).filter(([key]) => !LAZY_KEYS.has(key)),
+);
+const CORE_PORTRAIT_FILES = Object.fromEntries(
+  Object.entries(PORTRAIT_FILES).filter(([key]) => !LAZY_KEYS.has(key)),
+);
+
 function loadSet(files, target, onFile) {
   return Promise.all(
     Object.entries(files).map(
@@ -183,12 +213,83 @@ function loadSet(files, target, onFile) {
   );
 }
 
+const spriteRequests = new Map();
+const groupRequests = new Map();
+const loadedSprites = new Set();
+const pendingSprites = new Set();
+
+function loadSprite(key, src) {
+  if (spriteRequests.has(key)) return spriteRequests.get(key);
+  pendingSprites.add(key);
+  const request = new Promise((res) => {
+    const img = new Image();
+    img.onload = () => {
+      SPRTEX[key] = img;
+      pendingSprites.delete(key);
+      loadedSprites.add(key);
+      res(true);
+    };
+    img.onerror = () => {
+      pendingSprites.delete(key);
+      res(false);
+    };
+    img.src = BASE + src;
+  });
+  spriteRequests.set(key, request);
+  request.then((loaded) => {
+    if (!loaded) spriteRequests.delete(key);
+  });
+  return request;
+}
+
+export function ensureAssetGroup(name) {
+  const files = GROUP_FILES[name];
+  if (!files) return Promise.resolve();
+  if (groupRequests.has(name)) return groupRequests.get(name);
+  const request = Promise.all(
+    Object.entries(files).map(([key, src]) => loadSprite(key, src)),
+  ).then(() => {
+    if (assetGroupStatus(name).loaded < Object.keys(files).length)
+      groupRequests.delete(name);
+  });
+  groupRequests.set(name, request);
+  return request;
+}
+
+export function assetGroupStatus(name) {
+  const files = GROUP_FILES[name] || {};
+  const keys = Object.keys(files);
+  return {
+    loaded: keys.filter((key) => loadedSprites.has(key)).length,
+    total: keys.length,
+    pending: keys.filter((key) => pendingSprites.has(key)).length,
+  };
+}
+
+const WARMUP_ORDER = ["furniture", "base", "brute", "portraits"];
+let warmupScheduled = false;
+
+export function scheduleAssetWarmup() {
+  if (warmupScheduled) return;
+  warmupScheduled = true;
+  let index = 0;
+  const next = () => {
+    if (index >= WARMUP_ORDER.length) return;
+    const name = WARMUP_ORDER[index++];
+    const callback = () => ensureAssetGroup(name).then(next);
+    if (typeof requestIdleCallback === "function")
+      requestIdleCallback(callback, { timeout: 1000 });
+    else setTimeout(callback, 0);
+  };
+  next();
+}
+
 // onProgress(frac, kind): kind — набор, который ещё грузится (textures/sprites/portraits)
 export async function loadAssets(onProgress) {
   const sets = [
     ["textures", TEX_FILES, TEX],
-    ["sprites", SPRITE_FILES, SPRTEX],
-    ["portraits", PORTRAIT_FILES, SPRTEX],
+    ["sprites", CORE_SPRITE_FILES, SPRTEX],
+    ["portraits", CORE_PORTRAIT_FILES, SPRTEX],
   ];
   const total = sets.reduce((n, [, f]) => n + Object.keys(f).length, 0);
   const done = { textures: 0, sprites: 0, portraits: 0 };
@@ -212,6 +313,7 @@ export async function loadAssets(onProgress) {
     const key = "furn_" + kind;
     if (!SPRTEX[key]) SPRTEX[key] = createFurnitureModel(kind);
   }
+  scheduleAssetWarmup();
 }
 
 // бесшовная 2×2 зеркальная композиция + запечённая multiply-тонировка

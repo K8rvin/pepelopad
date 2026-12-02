@@ -9,6 +9,7 @@ export const DEFAULT_SETTINGS = {
   textScale: 1,
   shake: true,
   contrast: false,
+  fogAssist: false,
   debug: false,
 };
 
@@ -25,6 +26,7 @@ export function mergeSettings(raw) {
       s.textScale = Math.min(1.3, Math.max(0.9, textScale));
     s.shake = raw.shake === undefined ? true : !!raw.shake;
     s.contrast = !!raw.contrast;
+    s.fogAssist = !!raw.fogAssist;
     s.debug = !!raw.debug;
   }
   return s;

@@ -32,7 +32,7 @@ test("новый интерьер: мебель, обыск кухонной т�
   await page.evaluate(({ bid, id }) => {
     const c = window.__city;
     const container = c.loot.interior.get(bid).find((k) => k.id === id);
-    c.teleport(container.x + 0.8, container.y);
+    c.teleport(container.x, container.y);
   }, selected);
   await page.waitForTimeout(300);
   await page.keyboard.press("KeyE");
