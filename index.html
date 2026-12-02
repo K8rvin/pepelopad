@@ -1486,8 +1486,42 @@
         border-color: #ffb23e;
         color: #ffb23e;
       }
+      #menu .profession-picker {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: center;
+        gap: 6px;
+        max-width: 420px;
+        margin: 12px auto 6px;
+      }
+      #menu .profession-picker button {
+        padding: 6px 10px;
+        color: #c2beb2;
+        background: #1b2016;
+        border: 1px solid #596248;
+        font: inherit;
+        cursor: pointer;
+      }
+      #menu .profession-picker button[aria-pressed="true"] {
+        color: #ffd76a;
+        border-color: #ffb23e;
+      }
+      #menu .profession-desc {
+        max-width: 420px;
+        min-height: 34px;
+        margin: 0 auto 8px;
+        color: #aaa58f;
+        font-size: 11px;
+        line-height: 1.5;
+      }
       :root {
         --text-scale: 1;
+      }
+      #hudWeather {
+        color: #a9c8d2;
+      }
+      body.high-contrast #hudWeather {
+        color: #fff;
       }
       #ui .panel,
       #ui .loot-row,

@@ -82,6 +82,7 @@ export function createLoop(deps) {
     updatePlayer,
     updateSurvival,
     updateLearning,
+    updateWeatherRuntime,
     updateEncounterRuntime,
     campsNewDay,
     baseNewDay,
@@ -152,6 +153,7 @@ export function createLoop(deps) {
       return;
     }
     const t0 = performance.now();
+    updateWeatherRuntime(dt);
     setMods(modifiers(skills));
     const mods = getMods();
     if (player.torch) {

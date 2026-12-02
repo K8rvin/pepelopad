@@ -119,7 +119,9 @@ describe("данные карточек встреч", () => {
       for (const line of card.dialogue.lines)
         expect(line).toMatch(/[А-Яа-яЁё]/);
       for (const descriptor of descriptors(card)) {
-        expect(["npc", "object", "zombie", "loot"]).toContain(descriptor.kind);
+        expect(["npc", "object", "zombie", "loot", "car"]).toContain(
+          descriptor.kind,
+        );
         expect(descriptor.id).toBeTruthy();
         expect(descriptor.at).toHaveLength(2);
         if (descriptor.kind === "npc")

@@ -52,7 +52,8 @@ import {
   updateCombat,
   respawn,
 } from "./systems/combat.js";
-import { weaponDef, WEAPONS } from "./data/weapons.js";
+import { WEAPONS } from "./data/weapons.js";
+import { upgradeWeapon, weaponStats } from "./systems/weaponUpgrades.js";
 import {
   createInventory,
   addItem,
@@ -197,6 +198,15 @@ import { createEncounters } from "./systems/encounters.js";
 import { openDialogue } from "./systems/dialogue.js";
 import { ENCOUNTER_CARD_MAP } from "./data/encounters.js";
 import { createVisibility } from "./world/visibility.js";
+import { stationAt } from "./world/stations.js";
+import {
+  createWeather,
+  updateWeather,
+  restWeather,
+  weatherModifiers,
+} from "./systems/weather.js";
+import { PROFESSIONS } from "./data/professions.js";
+import { applyProfessionMods, professionDef } from "./systems/professions.js";
 
 // фатальная ошибка: показываем отчёт вместо чёрного экрана, цикл останавливаем
 function fatal(err) {
@@ -305,6 +315,8 @@ export async function boot() {
     infectionT: 0,
     wear: { bat: 100, knife: 100, pistol: 100 },
     crouched: false,
+    profession: professionDef(params.get("profession")).id,
+    weaponUpgrades: {},
   };
   const spawn = { x: player.x, y: player.y };
   // стартовая зона спокойна: зомби ближе 10 м отодвигаем вместе с якорем
@@ -324,6 +336,7 @@ export async function boot() {
   const combat = createCombat();
   initCombat(seed);
   const survival = createSurvival();
+  const weather = createWeather(seed);
   const skills = createSkills();
   const equipment = createEquipment();
   const learning = createLearning();
@@ -332,12 +345,17 @@ export async function boot() {
   function combinedModifiers() {
     const base = modifiers(skills);
     const gear = equipmentMods(equipment);
-    return {
-      ...base,
-      speedK: base.speedK * gear.speedK,
-      carrySlots: base.carrySlots + gear.carrySlots,
-      defense: gear.defense,
-    };
+    const climate = weatherModifiers(weather);
+    return applyProfessionMods(
+      {
+        ...base,
+        speedK: base.speedK * gear.speedK * climate.speedK,
+        staminaK: climate.staminaK,
+        carrySlots: base.carrySlots + gear.carrySlots,
+        defense: gear.defense,
+      },
+      player.profession,
+    );
   }
   let mods = NEUTRAL_MODS;
   const inv = createInventory(24);
@@ -395,6 +413,7 @@ export async function boot() {
     bigRoot: document.getElementById("bigmap"),
     city,
   });
+  let professionChoice = player.profession;
   const menu = createMenu({
     menuRoot: document.getElementById("menu"),
     settingsRoot: document.getElementById("settings"),
@@ -407,11 +426,18 @@ export async function boot() {
       hud.setDebug(settings.debug);
       applyPresentationSettings();
     },
-    onStartFresh: () => {},
+    initialProfession: professionChoice,
+    onProfessionChange: (id) => {
+      professionChoice = professionDef(id).id;
+    },
+    onStartFresh: () => chooseProfession(professionChoice, true),
     onContinue: () => {},
     onNewGame: () => {
       deleteSave();
-      location.search = "?new=1";
+      const query = new URLSearchParams(location.search);
+      query.set("new", "1");
+      query.set("profession", professionChoice);
+      location.search = query.toString();
     },
     hasSave,
   });
@@ -453,6 +479,7 @@ export async function boot() {
         siege,
         map,
         veh,
+        weather,
       });
       // раскладка мира изменилась: дельты сброшены, игрок возвращается к спавну
       if (data.genVersion !== GEN_VERSION) {
@@ -461,6 +488,8 @@ export async function boot() {
         player.floor = 0;
       }
       buildSolidIndex(city);
+      cam.x = player.x;
+      cam.y = player.y;
       visibility.update(player);
       city.stream?.sync(player.x, player.y);
       if (data.encounters)
@@ -469,10 +498,23 @@ export async function boot() {
       loaded = true;
     }
   }
+  function chooseProfession(id, withKit = false) {
+    player.profession = professionDef(id).id;
+    if (withKit && player.kitProfession !== player.profession) {
+      for (const [item, count] of professionDef(player.profession).kit)
+        addItem(inv, item, count);
+      player.kitProfession = player.profession;
+    }
+    mods = combinedModifiers();
+    resizeInventory(inv, mods.carrySlots);
+    combat.playerMaxHp = mods.maxHp;
+    combat.playerHp = Math.min(combat.playerHp, combat.playerMaxHp);
+  }
   if (!loaded) {
     addItem(inv, "arrow", 12);
     addItem(inv, "can", 2);
     addItem(inv, "meds", 1);
+    chooseProfession(player.profession, true);
   }
   mods = combinedModifiers();
   resizeInventory(inv, mods.carrySlots);
@@ -509,7 +551,15 @@ export async function boot() {
         Math.hypot(player.x - object.x, player.y - object.y) < 3,
     );
   }
+  function updateWeatherRuntime(dt) {
+    updateWeather(weather, survival, player, combat, dt, {
+      inside: !!frameState.insideB,
+      insulation: equipmentMods(equipment).insulation,
+    });
+  }
   function updateLearning(dt) {
+    if (learning.active?.safe && !learning.active.paused)
+      restWeather(weather, false, dt);
     const event = updateReading(learning, dt, {
       threat: city.zombies.some(
         (z) =>
@@ -682,6 +732,23 @@ export async function boot() {
           fixedItems: spawn.items,
           src: null,
         });
+      } else if (spawn.kind === "car") {
+        if (city.cars.some((car) => car.uid === spawn.id)) continue;
+        city.cars.push({
+          uid: spawn.id,
+          vid: spawn.id,
+          name: spawn.name || "Машина",
+          x: spawn.x,
+          y: spawn.y,
+          axis: "x",
+          heading: 0,
+          v: 0,
+          fuel: 8,
+          hp: 100,
+          wreck: false,
+          trunk: null,
+        });
+        buildSolidIndex(city);
       } else if (spawn.kind === "zombie") {
         const exists = city.stream
           ? city.stream.some(
@@ -836,6 +903,10 @@ export async function boot() {
   combat.onSurvivorHurt = (s) => say(comic, s.x, s.y, "Ай!", "alert", 0.9);
   combat.onSurvivorDead = (s) => campaign.onSurvivorDead(s);
 
+  const craftContext = () => ({
+    station: stationAt(city, player, "stove")?.kind || null,
+    workbench: !!stationAt(city, player, "workbench"),
+  });
   const useItem = (id) => {
     if (id === "torch") {
       if (player.torch) {
@@ -860,6 +931,7 @@ export async function boot() {
       (i, n) => removeItem(inv, i, n),
       player,
       mods,
+      weather,
     );
     if (msg) {
       toast(msg);
@@ -880,7 +952,7 @@ export async function boot() {
       return;
     }
     player.weapon = id;
-    toast(`В руках: ${weaponDef(id).name}`);
+    toast(`В руках: ${weaponStats(player, id).name}`);
     audio.play("uiClick");
     ui.render();
   };
@@ -917,6 +989,7 @@ export async function boot() {
 
   const ui = createUI({
     getInventory: () => inv,
+    getPlayer: () => player,
     getLootState: (c) => loot.opened.get(c.id),
     onTake: (c, i) => {
       const { id, took } = takeFrom(loot, c, i, (id2, n, source) =>
@@ -994,6 +1067,16 @@ export async function boot() {
       toast("Оружие починено.");
       audio.play("craft");
     },
+    onUpgrade: (id) => {
+      const result = upgradeWeapon(player, id, inv, craftContext());
+      if (!result.ok) {
+        toast(result.reason);
+        return;
+      }
+      skillXp("crafting", 10);
+      toast(`Установлено: ${result.upgrade.name}. ${result.upgrade.desc}`);
+      audio.play("craft");
+    },
     onDrop: (slotIndex) => {
       const s = inv.slots[slotIndex];
       if (s) {
@@ -1009,7 +1092,14 @@ export async function boot() {
       const r = RECIPES.find((r) => r.id === id);
       if (
         r &&
-        craft(inv, r, mods.craftBonus, craftRng, learning.knownRecipes)
+        craft(
+          inv,
+          r,
+          mods.craftBonus,
+          craftRng,
+          learning.knownRecipes,
+          craftContext(),
+        )
       ) {
         toast(`Создано: ${r.name}`);
         skillXp("crafting", 8);
@@ -1018,7 +1108,8 @@ export async function boot() {
         audio.play("craft");
       }
     },
-    canCraft: (r) => canCraft(inv, r, learning.knownRecipes),
+    canCraft: (r) => canCraft(inv, r, learning.knownRecipes, craftContext()),
+    getCraftContext: craftContext,
     getKnownRecipes: () => learning.knownRecipes,
     getTutorialRecipes: () =>
       isTutorialCraft(quests) ? ["arrows", "knife", "medkit"] : [],
@@ -1165,6 +1256,7 @@ export async function boot() {
       map,
       veh,
       encounters,
+      weather,
     });
     platform.saveCloud(data);
     return data;
@@ -1331,6 +1423,7 @@ export async function boot() {
     encounters,
     assets: { ensureGroup: ensureAssetGroup, status: assetGroupStatus },
     visibility,
+    weather,
     veh,
     gainXp: skillXp,
     give: (id, n = 1) => addItem(inv, id, n),
@@ -1485,6 +1578,7 @@ export async function boot() {
     survival.tod = 6;
     survival.hunger = Math.max(10, survival.hunger - 18);
     combat.playerHp = Math.min(combat.playerMaxHp, combat.playerHp + 25);
+    restWeather(weather, true);
     toast("Ты проспал до утра. В мотеле слышны голоса.", true);
     doSave();
   }
@@ -1523,6 +1617,7 @@ export async function boot() {
     return buildHudState({
       combat,
       survival,
+      weather,
       inv,
       player,
       veh,
@@ -1552,6 +1647,7 @@ export async function boot() {
         survivors,
         equipment,
         visibility,
+        weather,
         interactions,
         frameState,
         story,
@@ -1596,6 +1692,7 @@ export async function boot() {
     siege,
     equipment,
     visibility,
+    weather,
     veh,
     comic,
     barks,
@@ -1653,6 +1750,7 @@ export async function boot() {
     updatePlayer,
     updateSurvival,
     updateLearning,
+    updateWeatherRuntime,
     updateEncounterRuntime,
     campsNewDay,
     baseNewDay,

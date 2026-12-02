@@ -36,6 +36,8 @@ export function objectAvailable(object, ctx) {
   return conditionMatches(object.when, ctx);
 }
 
+const POINTER_PICK_RADIUS = 48;
+
 export function chooseInteraction(
   candidates,
   x,
@@ -43,20 +45,26 @@ export function chooseInteraction(
   look = null,
   previousKey = null,
 ) {
+  const pointed = candidates.filter(
+    (candidate) =>
+      Number.isFinite(candidate.screenDistance) &&
+      candidate.screenDistance <= POINTER_PICK_RADIUS,
+  );
+  const pool = pointed.length ? pointed : candidates;
   let best = null;
   let bestScore = Infinity;
-  for (const candidate of candidates) {
+  for (const candidate of pool) {
     const dx = candidate.x - x,
       dy = candidate.y - y;
     const distance = Math.hypot(dx, dy);
-    let score = distance;
-    if (look && distance > 1e-6) {
+    let score = pointed.length ? candidate.screenDistance : distance;
+    if (!pointed.length && look && distance > 1e-6) {
       const dot = (dx * look.x + dy * look.y) / distance;
       score = (dot < 0.5 ? 1000 : 0) + (1 - dot) * 2 + distance * 0.15;
     }
-    if (Number.isFinite(candidate.screenDistance))
+    if (!pointed.length && Number.isFinite(candidate.screenDistance))
       score += candidate.screenDistance / 100;
-    if (candidate.key === previousKey) score -= 0.12;
+    if (candidate.key === previousKey) score -= pointed.length ? 2 : 0.12;
     if (score < bestScore) {
       best = candidate;
       bestScore = score;

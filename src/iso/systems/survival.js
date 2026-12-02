@@ -106,6 +106,7 @@ export function useConsumable(
   removeFn,
   player,
   mods = null,
+  weather = null,
 ) {
   if (id === "can") {
     if (!removeFn("can", 1)) return null;
@@ -113,10 +114,20 @@ export function useConsumable(
     S.hunger = Math.min(100, S.hunger + v);
     return `Ты съел тушёнку. +${v} сытости`;
   }
+  if (id === "water") {
+    if (!removeFn("water", 1)) return null;
+    player.stamina = Math.min(100, (player.stamina ?? 100) + 30);
+    if (weather) weather.fatigue = Math.max(0, weather.fatigue - 20);
+    return "Глоток воды. +30 стамины, −20 усталости";
+  }
   if (id === "meal") {
     if (!removeFn("meal", 1)) return null;
     S.hunger = Math.min(100, S.hunger + 65);
-    return "Горячая еда. +65 сытости";
+    if (weather) {
+      weather.cold = Math.max(0, weather.cold - 25);
+      weather.fatigue = Math.max(0, weather.fatigue - 8);
+    }
+    return "Горячая еда. +65 сытости, согревает";
   }
   if (id === "medkit") {
     if (combat.playerHp >= combat.playerMaxHp && !player?.infected)

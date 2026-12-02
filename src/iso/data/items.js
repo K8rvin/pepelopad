@@ -8,6 +8,7 @@ export const ITEMS = {
   arrow: { name: "Стрелы", stack: 40, icon: "🏹" },
   fuel: { name: "Бензин (л)", stack: 20, icon: "⛽" },
   part: { name: "Деталь", stack: 10, icon: "🔩" },
+  weapon_part: { name: "Оружейная деталь", stack: 5, icon: "🔧" },
   torch: { name: "Факел", stack: 5, icon: "🔥" },
   molotov: { name: "Коктейль Молотова", stack: 5, icon: "🔥" },
   bat: { name: "Бита", stack: 1, icon: "🏏" },
@@ -20,6 +21,7 @@ export const ITEMS = {
   battery: { name: "Батарея", stack: 2, icon: "🔋", unique: true },
   meal: { name: "Горячая еда", stack: 5, icon: "🍲" },
   medkit: { name: "Аптечка", stack: 3, icon: "⛑️" },
+  water: { name: "Вода в бутылке", stack: 10, icon: "💧" },
   cap: {
     name: "Кепка",
     stack: 1,

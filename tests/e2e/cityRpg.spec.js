@@ -20,6 +20,7 @@ test("экипировка, книга, журнал рецепта и сейв 
     ])
       c.give(id, 1);
     c.give("can", 1);
+    c.give("water", 1);
   });
 
   async function wear(id) {
@@ -124,6 +125,22 @@ test("экипировка, книга, журнал рецепта и сейв 
       window.__city.inv.slots.some((slot) => slot?.id === "journal_meal"),
     ),
   ).toBe(false);
+  await page.evaluate(async () => {
+    const c = window.__city;
+    const { getInterior } = await import("/src/iso/world/interiors.js");
+    for (const building of c.city.buildings) {
+      if (building.locationId || building.floors !== 1) continue;
+      const stove = getInterior(c.city, building).furniture.find(
+        (item) => item.kind === "stove" && !item.decorative,
+      );
+      if (!stove) continue;
+      c.teleport(
+        building.x + stove.x + stove.w / 2,
+        building.y + stove.y + stove.h / 2,
+      );
+      break;
+    }
+  });
   await page.keyboard.press("KeyC");
   await page.locator('button.craft[data-id="meal"]').click();
   expect(

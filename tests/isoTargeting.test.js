@@ -117,6 +117,35 @@ describe("collectInteractionTarget: сбор кандидатов", () => {
     expect(collectInteractionTarget(intact, null)).toBeNull();
   });
 
+  it("точный курсор удерживает рацию, когда рядом движется NPC", () => {
+    const radio = {
+      id: "gas_radio",
+      kind: "radio",
+      x: 27.1,
+      y: 101.45,
+      action: "interact",
+      spriteHeight: 1.65,
+    };
+    const oleg = { id: "oleg", x: 27.5, y: 101.95, hidden: false };
+    const c = ctx({
+      player: { x: 27.1, y: 101.55, dir: "right" },
+      cam: { x: 27.1, y: 101.55 },
+      zoom: 1,
+      mouse: { x: 643.2, y: 305.6, active: true },
+      npcs: [oleg],
+      interactions: { objects: [radio], nearest: null },
+    });
+    for (const [x, y] of [
+      [27.5, 101.95],
+      [26.98, 101.54],
+      [26.825, 101.4235],
+    ]) {
+      oleg.x = x;
+      oleg.y = y;
+      expect(collectInteractionTarget(c, null)?.key).toBe("object:gas_radio");
+    }
+  });
+
   it("гистерезис: прежняя цель удерживается при равных условиях", () => {
     const a = { id: "a", x: 51, y: 50, action: "interact" };
     const b = { id: "b", x: 51, y: 50, action: "interact" };

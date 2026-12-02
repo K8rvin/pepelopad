@@ -155,6 +155,16 @@ const DRAW = {
     px(6, 12, 3, 1, C.metalDark);
     px(7, 7, 1, 1, C.metalLight);
   },
+  weapon_part({ px }) {
+    px(8, 2, 6, 3, C.outline);
+    px(9, 3, 4, 1, C.metalLight);
+    for (let i = 0; i < 4; i++) {
+      px(8 + (i % 2) * 3, 5 + i * 2, 5, 2, C.metalDark);
+      px(9 + (i % 2) * 3, 5 + i * 2, 3, 1, C.metalLight);
+    }
+    px(9, 13, 5, 2, C.outline);
+    px(10, 13, 3, 1, C.metal);
+  },
   molotov({ px }) {
     // бутылка с топливом, тряпка и маленький фитиль
     px(6, 5, 5, 10, C.outline);
@@ -213,6 +223,13 @@ const DRAW = {
     px(9, 2, 2, 2, C.metal);
     px(6, 8, 5, 1, C.white);
     px(8, 6, 1, 5, C.white);
+  },
+  water({ px }) {
+    px(5, 2, 5, 2, C.outline);
+    px(4, 4, 7, 10, C.outline);
+    px(5, 4, 5, 9, "#7ca7b8");
+    px(5, 8, 5, 5, "#b6d6df");
+    px(6, 3, 3, 1, C.white);
   },
   meal({ px }) {
     px(2, 6, 12, 5, C.outline);

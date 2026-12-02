@@ -409,3 +409,50 @@ describe("сейв v8: RPG, обучение и облачная миграци�
     );
   });
 });
+
+describe("динамические машины встреч", () => {
+  it("restore создаёт машину по UID, не перезаписывая старый индекс", () => {
+    const body = saveBody();
+    const id = "encounter:injured_motorist:1:restored_car";
+    body.cars.push({
+      id,
+      fuel: 6,
+      hp: 87,
+      wreck: false,
+      heading: 1.5,
+      x: 33,
+      y: 44,
+      trunk: [{ id: "can", n: 2 }],
+    });
+    const fresh = worldStub(emptyCity());
+    applySave(body, fresh);
+    const car = fresh.city.cars.find((item) => item.uid === id);
+    expect(car).toMatchObject({
+      vid: id,
+      fuel: 6,
+      hp: 87,
+      heading: 1.5,
+      x: 33,
+      y: 44,
+    });
+    expect(car.trunk.slots[0]).toEqual({ id: "can", n: 2 });
+    expect(fresh.city.cars).toHaveLength(1);
+  });
+});
+
+describe("сейв v8: модификации оружия", () => {
+  it("сохраняет только известные модификации и безопасно читает старый сейв", () => {
+    const world = worldStub(emptyCity());
+    world.player.weaponUpgrades = { bat: true, pistol: true, unknown: true };
+    const data = saveGame(world);
+    expect(data.player.weaponUpgrades).toEqual({ bat: true, pistol: true });
+    const fresh = worldStub(emptyCity());
+    applySave(data, fresh);
+    expect(fresh.player.weaponUpgrades).toEqual({ bat: true, pistol: true });
+
+    delete data.player.weaponUpgrades;
+    const legacy = worldStub(emptyCity());
+    applySave(data, legacy);
+    expect(legacy.player.weaponUpgrades).toEqual({});
+  });
+});

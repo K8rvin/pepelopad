@@ -5,6 +5,7 @@ import {
   LOOT_TABLES,
   INTERIOR_LOOT_TABLES,
   THEMED_LOOT_TABLES,
+  POST_LOOT_TABLES,
 } from "../data/loot.js";
 
 const LOCATION_THEMES = {
@@ -122,6 +123,7 @@ export function containerItems(c, bonusChance = 0) {
     ...(LOOT_TABLES[c.kind] || []),
     ...(INTERIOR_LOOT_TABLES[c.kind] || []),
     ...(THEMED_LOOT_TABLES[c.theme]?.[c.kind] || []),
+    ...(POST_LOOT_TABLES[c.kind] || []),
   ];
   const items = [];
   for (const [id, mn, mx, chance] of table) {

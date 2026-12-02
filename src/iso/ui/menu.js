@@ -1,6 +1,7 @@
 // Главное меню, настройки и подтверждение новой игры (без нативных confirm).
 // DOM-оверлеи; игровое состояние не меняет — только колбэки наружу.
 import { DEFAULT_SETTINGS } from "../persistence/settings.js";
+import { PROFESSIONS } from "../data/professions.js";
 
 const CONTROLS = `
   WASD — движение / руль · Shift — бег · ЛКМ — лук / удар / бросок (4 — Молотов)<br>
@@ -18,8 +19,11 @@ export function createMenu({
   onStartFresh,
   onContinue,
   onNewGame,
+  onProfessionChange,
+  initialProfession = "drifter",
   hasSave,
 }) {
+  let selectedProfession = initialProfession;
   let titleOpen = false;
   let settingsOpen = false;
   let confirmOpen = false;
@@ -35,6 +39,11 @@ export function createMenu({
       <div class="menu-panel">
         <h1>МЁРТВЫЙ РАЙОН</h1>
         <div class="menu-sub">изометрический survival · мёртвый пригород</div>
+        <div class="profession-picker" aria-label="Профессия персонажа">${PROFESSIONS.map(
+          (p) =>
+            `<button type="button" data-profession="${p.id}" aria-pressed="${p.id === selectedProfession}" title="${p.desc}">${p.name}</button>`,
+        ).join("")}</div>
+        <div class="profession-desc">${PROFESSIONS.find((p) => p.id === selectedProfession)?.desc || ""}</div>
         <div class="menu-btns">
           ${canContinue ? '<button id="mContinue">Продолжить</button>' : ""}
           <button id="mNew">${canContinue ? "Новая игра" : "Начать игру"}</button>
@@ -49,6 +58,19 @@ export function createMenu({
       hideTitle();
       onContinue?.();
     });
+    menuRoot.querySelectorAll("[data-profession]").forEach((button) =>
+      button.addEventListener("click", () => {
+        selectedProfession = button.dataset.profession;
+        menuRoot
+          .querySelectorAll("[data-profession]")
+          .forEach((other) =>
+            other.setAttribute("aria-pressed", String(other === button)),
+          );
+        menuRoot.querySelector(".profession-desc").textContent =
+          PROFESSIONS.find((p) => p.id === selectedProfession)?.desc || "";
+        onProfessionChange?.(selectedProfession);
+      }),
+    );
     menuRoot.querySelector("#mNew").addEventListener("click", askNewGame);
     menuRoot
       .querySelector("#mSettings")

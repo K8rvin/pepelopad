@@ -71,7 +71,8 @@ export function storyInterior(b) {
   } else {
     put("crate", 1, 1, 0.8, 0.7, true);
     put("shelf", 9, 0.4, 1.2, 0.5, true);
-    put("table", 17, 1, 1.5, 0.85);
+    if (b.locationId === "workshop") put("base_workbench", 17, 1, 2.2, 1);
+    else put("table", 17, 1, 1.5, 0.85);
     put("sofa", 24, 11, 2, 0.85);
     put("crate", 18, 12, 0.8, 0.7, true);
   }

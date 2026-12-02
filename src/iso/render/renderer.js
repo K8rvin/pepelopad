@@ -1309,6 +1309,7 @@ export function renderWorld({
   W,
   H,
   ashP,
+  weather,
   combat,
   loot,
   aim,
@@ -1548,6 +1549,7 @@ export function renderWorld({
     aim,
     car,
     ashP,
+    weather,
     zoom,
     toX,
     toY,
@@ -1607,6 +1609,7 @@ function drawDepthItems({
   aim,
   car,
   ashP,
+  weather,
   zoom,
   toX,
   toY,
@@ -1734,6 +1737,19 @@ function drawDepthItems({
       car,
     });
     R.drawCalls += 2;
+  }
+
+  if (!inside && weather?.rain > 0.05) {
+    ctx.strokeStyle = `rgba(157,184,198,${0.18 + weather.rain * 0.35})`;
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    for (const drop of ashP) {
+      const length = 5 + drop.s * weather.rain * 5;
+      ctx.moveTo(drop.x, drop.y);
+      ctx.lineTo(drop.x - length * 0.3, drop.y + length);
+    }
+    ctx.stroke();
+    R.drawCalls++;
   }
 
   // пепел поверх всего

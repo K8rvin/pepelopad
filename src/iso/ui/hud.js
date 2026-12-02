@@ -2,7 +2,8 @@
 // DOM-интерфейс отделён от цикла; отрисовка мира сюда не вмешивается.
 import { iconHtml } from "../render/icons.js";
 import { ITEMS } from "../data/items.js";
-import { WEAPONS, weaponDef } from "../data/weapons.js";
+import { WEAPONS } from "../data/weapons.js";
+import { weaponStats } from "../systems/weaponUpgrades.js";
 import { countItem } from "../systems/inventory.js";
 import { clockText } from "../systems/survival.js";
 import { noiseProfile } from "../systems/stealth.js";
@@ -14,8 +15,17 @@ import { followingSurvivor, ridingSurvivor } from "../systems/survivors.js";
 // поведения). deps: combat, survival, inv, player, veh, camps, survivors,
 // sideHudText (колбэк текста побочной миссии).
 export function buildHudState(deps) {
-  const { combat, survival, inv, player, veh, camps, survivors, sideHudText } =
-    deps;
+  const {
+    combat,
+    survival,
+    weather,
+    inv,
+    player,
+    veh,
+    camps,
+    survivors,
+    sideHudText,
+  } = deps;
   const nc = campNear(camps, player.x, player.y);
   const companion =
     followingSurvivor(survivors) ||
@@ -29,6 +39,7 @@ export function buildHudState(deps) {
     hp: combat.playerHp,
     maxHp: combat.playerMaxHp,
     hunger: survival.hunger,
+    weather,
     clock: clockText(survival),
     arrows: countItem(inv, "arrow"),
     story: sideHudText(),
@@ -41,7 +52,7 @@ export function buildHudState(deps) {
       { key: 6, id: "stone" },
     ].map((w) => ({
       ...w,
-      name: WEAPONS[w.id].name,
+      name: weaponStats(player, w.id).name,
       kind: WEAPONS[w.id].kind,
       count: countItem(inv, w.id),
       owned:
@@ -60,7 +71,7 @@ export function buildHudState(deps) {
     meds: countItem(inv, "meds"),
     camp: nc ? campDef(nc).name : null,
     noArrows: combat.noArrowsT > 0,
-    weapon: weaponDef(player.weapon),
+    weapon: weaponStats(player),
     stamina: player.stamina ?? 100,
     exhausted: player.exhausted,
     infected: player.infected,
@@ -77,7 +88,7 @@ export function createHud({ hudRoot, toastsRoot, debugRoot, deathRoot }) {
       <div class="hudbar hp"><i></i><span></span></div>
       <div class="hudbar food"><i></i><span></span></div>
       <div class="hudbar stam"><i></i><span></span></div>
-      <div id="hudMeta"><span id="hudClock"></span><span id="hudArrows"></span><span id="hudFloor"></span><span id="hudInf"></span><span id="hudStealth"></span></div>
+      <div id="hudMeta"><span id="hudClock"></span><span id="hudArrows"></span><span id="hudFloor"></span><span id="hudInf"></span><span id="hudStealth"></span><span id="hudWeather"></span></div>
     </div>
     <div id="objective"></div>
     <div id="hudStory"></div>
@@ -94,6 +105,7 @@ export function createHud({ hudRoot, toastsRoot, debugRoot, deathRoot }) {
   const stamText = stamBar.querySelector("span");
   const infEl = hudRoot.querySelector("#hudInf");
   const stealthEl = hudRoot.querySelector("#hudStealth");
+  const weatherEl = hudRoot.querySelector("#hudWeather");
   const clockEl = hudRoot.querySelector("#hudClock");
   const arrowsEl = hudRoot.querySelector("#hudArrows");
   const floorEl = hudRoot.querySelector("#hudFloor");
@@ -141,6 +153,16 @@ export function createHud({ hudRoot, toastsRoot, debugRoot, deathRoot }) {
       : stealth.sprinting
         ? "loud"
         : "";
+    const climate = s.weather || {};
+    const weatherText = [
+      climate.rain > 0.05 ? `Дождь ${Math.round(climate.rain * 100)}%` : null,
+      climate.cold > 10 ? `Холод ${Math.round(climate.cold)}%` : null,
+      climate.fatigue > 35 ? `Усталость ${Math.round(climate.fatigue)}%` : null,
+    ]
+      .filter(Boolean)
+      .join(" · ");
+    weatherEl.textContent = weatherText;
+    weatherEl.classList.toggle("inf", climate.cold > 60);
     clockEl.textContent = s.clock;
     arrowsEl.innerHTML = `${iconHtml("arrow", 14)} ${s.arrows}`;
     floorEl.textContent = s.floor > 0 ? `этаж ${s.floor + 1}` : "";

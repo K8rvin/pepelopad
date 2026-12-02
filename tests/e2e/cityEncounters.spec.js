@@ -208,3 +208,93 @@ test("отложенное последствие переживает сейв 
   ).toEqual({ trust: trustImmediate + 2, scheduled: 0, followers: 1 });
   expect(errors).toEqual([]);
 });
+
+test("ремонт машины: цена, пассажир, поездка и restore по UID", async ({
+  page,
+}) => {
+  const errors = [];
+  page.on("pageerror", (error) => errors.push(error.stack));
+  await page.goto("/?new=1&intro=0&nb=9");
+  await page.waitForFunction(() => window.__city?.encounters);
+  await page.evaluate(() => {
+    const c = window.__city;
+    c.quests.states = {};
+    c.quests.done = ["m01", "m02"];
+    const building = c.city.buildings.find(
+      (b) => !b.locationId && b.floors === 1 && b.w > 10 && b.h > 9,
+    );
+    c.teleport(building.x + building.w / 2, building.y + building.h / 2);
+    for (const id of [
+      "locked_survivor",
+      "marauder_cache",
+      "radio_call",
+      "barricaded_house",
+      "lost_companion",
+      "trader_request",
+      "false_safety",
+    ])
+      c.encounters.cooldowns.cards[id] = 10000;
+    c.encounters.cooldowns.global = 0;
+    c.encounters.scanIn = 0;
+    c.give("part", 2);
+    c.give("fuel", 2);
+  });
+  await page.waitForFunction(
+    () => window.__city.encounters.active?.cardId === "injured_motorist",
+  );
+  await talk(page);
+  await page
+    .locator("#dlg button")
+    .filter({ hasText: "Починить машину" })
+    .click();
+  const repaired = await page.evaluate(() => {
+    const c = window.__city;
+    const id = `${c.encounters.completed[0]}:restored_car`;
+    const car = c.city.cars.find((item) => item.uid === id);
+    c.teleport(car.x + 1, car.y + 0.5);
+    return { id, fuel: car.fuel, wreck: car.wreck };
+  });
+  expect(repaired.fuel).toBe(8);
+  expect(repaired.wreck).toBe(false);
+  await page.keyboard.press("KeyE");
+  await page.waitForFunction(
+    (id) => window.__city.veh.inCar?.uid === id,
+    repaired.id,
+  );
+  await page.waitForFunction(() =>
+    window.__city.survivors.some((s) => s.encounterId && s.state === "riding"),
+  );
+  await page.keyboard.down("KeyW");
+  await page.waitForTimeout(700);
+  await page.keyboard.up("KeyW");
+  const before = await page.evaluate(() => {
+    const c = window.__city;
+    const car = c.veh.inCar;
+    car.v = 0;
+    c.save();
+    return { x: car.x, y: car.y };
+  });
+  await page.goto("/?intro=0&nb=9");
+  await page.waitForFunction(() => window.__city?.encounters);
+  const after = await page.evaluate((id) => {
+    const c = window.__city;
+    const cars = c.city.cars.filter((car) => car.uid === id);
+    return {
+      count: cars.length,
+      x: cars[0]?.x,
+      y: cars[0]?.y,
+      fuel: cars[0]?.fuel,
+      wreck: cars[0]?.wreck,
+      follower: c.survivors.some(
+        (s) => s.encounterId && s.state === "following",
+      ),
+    };
+  }, repaired.id);
+  expect(after.count).toBe(1);
+  expect(after.x).toBeCloseTo(before.x, 1);
+  expect(after.y).toBeCloseTo(before.y, 1);
+  expect(after.fuel).toBeLessThan(8);
+  expect(after.wreck).toBe(false);
+  expect(after.follower).toBe(true);
+  expect(errors).toEqual([]);
+});

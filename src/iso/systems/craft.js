@@ -2,9 +2,11 @@
 import { countItem, removeItem, addItem } from "./inventory.js";
 import { ITEMS } from "../data/items.js";
 
-export function craftStatus(inv, recipe, knownRecipes = null) {
+export function craftStatus(inv, recipe, knownRecipes = null, context = null) {
   if (knownRecipes && !knownRecipes.has(recipe.id))
     return { ok: false, reason: "Рецепт ещё не найден" };
+  if (recipe.station && context?.station !== recipe.station)
+    return { ok: false, reason: "Нужна кухонная плита рядом" };
   const missing = Object.entries(recipe.inputs)
     .filter(([id, n]) => countItem(inv, id) < n)
     .map(([id, n]) => `${ITEMS[id]?.name || id} ${countItem(inv, id)}/${n}`);
@@ -17,8 +19,8 @@ export function craftStatus(inv, recipe, knownRecipes = null) {
   return { ok: true, reason: "" };
 }
 
-export function canCraft(inv, recipe, knownRecipes = null) {
-  return craftStatus(inv, recipe, knownRecipes).ok;
+export function canCraft(inv, recipe, knownRecipes = null, context = null) {
+  return craftStatus(inv, recipe, knownRecipes, context).ok;
 }
 
 // возвращает true, если создано. bonusChance — шанс бонусного выхода (+1 ед.)
@@ -29,8 +31,9 @@ export function craft(
   bonusChance = 0,
   roll = null,
   knownRecipes = null,
+  context = null,
 ) {
-  if (!canCraft(inv, recipe, knownRecipes)) return false;
+  if (!canCraft(inv, recipe, knownRecipes, context)) return false;
   const trial = { ...inv, slots: inv.slots.map((s) => (s ? { ...s } : null)) };
   for (const [id, n] of Object.entries(recipe.inputs)) removeItem(trial, id, n);
   let n = recipe.out.n;

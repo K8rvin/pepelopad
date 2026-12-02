@@ -182,6 +182,48 @@ export const ENCOUNTER_CARDS = [
           },
         },
         {
+          id: "repair_motorist",
+          text: "Починить машину и взять его с собой. (−2 детали, −1 бензин)",
+          risk: "Ремонт займёт время, а стук двигателя привлечёт двух бегунов.",
+          effects: {
+            takeItems: { part: 2, fuel: 1 },
+            flag: "enc_motorist_car_repaired",
+            follow: "motorist",
+            trust: { camp: "motel", n: 4 },
+            message:
+              "Двигатель ожил. Автомобилист сел следом за тобой. Теперь нужно уехать вместе.",
+            after: {
+              delay: 90,
+              effects: {
+                flag: "enc_motorist_car_arrived",
+                trust: { camp: "motel", n: 2 },
+              },
+              message:
+                "В мотеле уже знают: ты вернул им не только человека, но и машину.",
+            },
+            spawn: [
+              {
+                kind: "car",
+                id: "restored_car",
+                name: "Отремонтированная машина",
+                at: [2, 1],
+              },
+              {
+                kind: "zombie",
+                id: "repair_runner_a",
+                zombieType: "runner",
+                at: [-4, -3],
+              },
+              {
+                kind: "zombie",
+                id: "repair_runner_b",
+                zombieType: "runner",
+                at: [4, 4],
+              },
+            ],
+          },
+        },
+        {
           id: "strip_wreck",
           text: "Разобрать машину и оставить раненого.",
           risk: "Шум разборки привлечёт двух зомби, а лагерь узнаёт о поступке.",

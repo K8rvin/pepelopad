@@ -16,8 +16,10 @@ import {
 import { xpToNext } from "../systems/skills.js";
 import { countItem } from "../systems/inventory.js";
 import { craftStatus } from "../systems/craft.js";
-import { weaponDef } from "../data/weapons.js";
+import { weaponStats, weaponUpgradeStatus } from "../systems/weaponUpgrades.js";
+import { WEAPON_UPGRADES } from "../data/weaponUpgrades.js";
 import { EQUIPMENT_SLOTS } from "../systems/equipment.js";
+import { professionDef } from "../systems/professions.js";
 import { campDef, trustLevel, residents, canAfford } from "../systems/camps.js";
 import { TRUST_NAMES, DON_VALUES } from "../data/camps.js";
 import { baseCapacity, baseDefense } from "../systems/base.js";
@@ -38,6 +40,7 @@ const SLOT_NAMES = {
 
 export function createUI({
   getInventory,
+  getPlayer,
   getLootState,
   onTake,
   onTakeAll,
@@ -47,9 +50,11 @@ export function createUI({
   onSplit,
   onDrop,
   onRepair,
+  onUpgrade,
   onCraft,
   canCraft,
   getKnownRecipes,
+  getCraftContext,
   getTutorialRecipes,
   onClose,
   getSkills,
@@ -128,6 +133,10 @@ export function createUI({
       btns.push(
         `<button data-act="use">Съесть${s.id === "can" ? ` (+${40 + (m?.foodBonus ?? 0)} сытости)` : " (+65 сытости)"}</button>`,
       );
+    if (s.id === "water")
+      btns.push(
+        '<button data-act="use">Выпить (+30 стамины, −20 усталости)</button>',
+      );
     if (s.id === "medkit")
       btns.push(
         `<button data-act="use">Использовать аптечку (+60 HP)</button>`,
@@ -155,15 +164,33 @@ export function createUI({
     if (s.n > 1) btns.push(`<button data-act="split">Разделить стак</button>`);
     if (!def.unique) btns.push(`<button data-act="drop">Выбросить</button>`);
     const isWeapon = [...MELEE_ITEMS, ...GUN_ITEMS].includes(s.id);
-    const weapon = isWeapon ? weaponDef(s.id) : null;
+    const player = getPlayer?.();
+    const weapon = isWeapon ? weaponStats(player, s.id) : null;
     const current = getWeapon?.();
     let comparison = weapon
       ? `<div class="item-compare">Урон ${weapon.dmg} · дистанция ${weapon.range} м · ${
           current === s.id
             ? "сейчас в руках"
-            : `сейчас: ${weaponDef(current).name} (${weaponDef(current).dmg || "—"})`
+            : `сейчас: ${weaponStats(player, current).name} (${weaponStats(player, current).dmg || "—"})`
         }</div>`
       : "";
+    const upgrade = WEAPON_UPGRADES[s.id];
+    if (weapon && upgrade) {
+      const status = weaponUpgradeStatus(
+        player,
+        s.id,
+        getInventory(),
+        getCraftContext?.(),
+      );
+      const installed = !!player?.weaponUpgrades?.[s.id];
+      const cost = Object.entries(upgrade.cost)
+        .map(([id, n]) => `${ITEMS[id].name} ×${n}`)
+        .join(" + ");
+      btns.push(
+        `<button data-act="upgrade" ${status.ok ? "" : "disabled"} title="${escapeAttr(status.reason || upgrade.desc)}">${installed ? "Модификация установлена" : `Улучшить: ${cost}`}</button>`,
+      );
+      comparison += `<div class="item-compare">${upgrade.name}: ${upgrade.desc}<br>Действует на все экземпляры этого типа.${installed ? "" : `<br>${status.reason || "Верстак рядом: можно улучшить."}`}</div>`;
+    }
     if (def.equipment) {
       const equipped = getEquipment?.().slots[def.equipment.slot];
       const effects = [
@@ -268,7 +295,12 @@ export function createUI({
     });
     const rows = recipes
       .map((r) => {
-        const status = craftStatus(inv, r, getKnownRecipes?.());
+        const status = craftStatus(
+          inv,
+          r,
+          getKnownRecipes?.(),
+          getCraftContext?.(),
+        );
         const ok = canCraft(r) && status.ok;
         const ins = Object.entries(r.inputs)
           .map(([id, n]) => `${iconHtml(id, 14)} ${n}`)
@@ -308,7 +340,8 @@ export function createUI({
         : "";
       return `<div class="skill-row"><span class="ic">${def.icon}</span><span class="nm">${def.name}</span><span class="lv">${max ? "МАКС" : "ур. " + st.level}</span><span class="bar"><i style="width:${pct}%"></i></span><span class="ds">${def.desc}${boostText}</span></div>`;
     };
-    return `<div class="panel wide"><h3>Снаряжение</h3><div class="equipment-grid">${gear}</div>
+    const profession = professionDef(getPlayer?.().profession);
+    return `<div class="panel wide"><h3>Профессия: ${profession.name}</h3><div class="hint">${profession.desc}</div><h3>Снаряжение</h3><div class="equipment-grid">${gear}</div>
       <h3>Характеристики</h3>
       ${Object.entries(ATTRS)
         .map(([id, a]) => row(a, S.attrs[id], ATTR_XP_BASE, id))
@@ -602,6 +635,7 @@ export function createUI({
           if (btn.dataset.act === "read") onRead?.(i);
           if (btn.dataset.act === "split") onSplit?.(i);
           if (btn.dataset.act === "repair") onRepair?.(s.id);
+          if (btn.dataset.act === "upgrade") onUpgrade?.(s.id);
           if (btn.dataset.act === "drop") onDrop?.(i);
         }
         ctxSlot = -1;

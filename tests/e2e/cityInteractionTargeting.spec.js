@@ -42,7 +42,9 @@ test("курсор выбирает рацию вместо более близ�
     };
   });
   await page.mouse.move(point.x, point.y);
-  await page.waitForTimeout(250);
+  await page.waitForFunction(
+    () => window.__city.interactions.nearest?.id === "gas_radio",
+  );
   await page.screenshot({ path: ".cache/radio_targeting.png" });
   await page.keyboard.press("KeyE");
   await page.waitForFunction(() => window.__targetRadio.done, undefined, {

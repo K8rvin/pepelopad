@@ -40,6 +40,7 @@ export const LOOT_TABLES = {
     ["can", 1, 3, 0.9],
     ["can", 1, 2, 0.4],
     ["meds", 1, 1, 0.15],
+    ["water", 1, 2, 0.65],
   ],
   wardrobe: [
     ["cloth", 1, 3, 0.8],
@@ -65,6 +66,7 @@ export const LOOT_TABLES = {
     ["can", 1, 2, 0.55],
     ["cloth", 1, 2, 0.55],
     ["meds", 1, 1, 0.2],
+    ["water", 1, 2, 0.8],
   ],
   nightstand: [
     ["cloth", 1, 2, 0.55],
@@ -76,6 +78,11 @@ export const LOOT_TABLES = {
     ["meds", 1, 1, 0.25],
   ],
   bookcase: BOOK_LOOT,
+};
+
+// Поздние добавки идут после всех прежних таблиц, не меняя их seeded RNG.
+export const POST_LOOT_TABLES = {
+  crate: [["weapon_part", 1, 1, 0.12]],
 };
 
 // Общие добавки идут после исходных строк LOOT_TABLES.
@@ -152,6 +159,7 @@ export const THEMED_LOOT_TABLES = {
       ["journal_molotov", 1, 1, 0.12],
       ["journal_bat", 1, 1, 0.14],
       ["journal_torch", 1, 1, 0.08],
+      ["weapon_part", 1, 1, 0.18],
     ],
     barrel: [["journal_molotov", 1, 1, 0.08]],
   },

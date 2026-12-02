@@ -5,8 +5,11 @@ import { syncBaseBuilding } from "../systems/base.js";
 import { PITCH, GEN_VERSION } from "../world/cityGen.js";
 import { LEGACY_RECIPE_IDS } from "../data/recipes.js";
 import { ITEMS } from "../data/items.js";
+import { professionDef } from "../systems/professions.js";
 import { createEquipment } from "../systems/equipment.js";
+import { createWeather, serializeWeather } from "../systems/weather.js";
 import { serializeLearning, restoreLearning } from "../systems/learning.js";
+import { normalizeWeaponUpgrades } from "../systems/weaponUpgrades.js";
 
 const SKEY = "pepelopad_city_v8";
 const OLD_KEYS = [
@@ -40,6 +43,7 @@ export function saveGame({
   map,
   veh,
   encounters,
+  weather,
 }) {
   const data = {
     v: 8,
@@ -68,6 +72,8 @@ export function saveGame({
       infectionStage: player.infectionStage || 0,
       infectionT: player.infectionT || 0,
       wear: player.wear || { bat: 100, knife: 100, pistol: 100 },
+      profession: player.profession || "drifter",
+      weaponUpgrades: normalizeWeaponUpgrades(player.weaponUpgrades),
     },
     inv: inv.slots,
     instanceSeq: inv.nextInstanceId || 1,
@@ -182,6 +188,7 @@ export function saveGame({
     map: map?.getState() || null,
     lastCarId: veh?.lastCar?.uid || null,
     encounters: encounters?.serialize() || null,
+    weather: weather ? serializeWeather(weather) : null,
     wrecked: {
       lamps: city.lamps.map((l, i) => (l.dead ? i : -1)).filter((i) => i >= 0),
       fences: city.fences
@@ -326,6 +333,7 @@ export function applySave(
     siege,
     map,
     veh,
+    weather,
   },
 ) {
   // мировые дельты привязаны к индексам генерации: при несовпадении версии
@@ -337,6 +345,8 @@ export function applySave(
   survival.hunger = data.survival.hunger;
   survival.lastSiegeDay = data.survival.lastSiegeDay;
   survival.bossDone = !!data.survival.bossDone;
+  if (weather && data.weather)
+    Object.assign(weather, createWeather(city.seed, data.weather));
   combat.playerHp = data.combat.playerHp;
   combat.kills = data.combat.kills;
   combat.dead = false;
@@ -352,6 +362,8 @@ export function applySave(
   player.infectionStage = data.player.infectionStage || 0;
   player.infectionT = data.player.infectionT || 0;
   player.wear = data.player.wear || { bat: 100, knife: 100, pistol: 100 };
+  player.profession = professionDef(data.player.profession).id;
+  player.weaponUpgrades = normalizeWeaponUpgrades(data.player.weaponUpgrades);
   inv.slots = data.inv;
   inv.size = data.inv.length;
   inv.nextInstanceId = data.instanceSeq || 1;
@@ -495,8 +507,21 @@ export function applySave(
       }
     if (data.cars)
       data.cars.forEach((saved, i) => {
-        const car =
-          city.cars.find((item) => item.uid === saved.id) || city.cars[i];
+        let car = city.cars.find((item) => item.uid === saved.id);
+        if (!car && String(saved.id).startsWith("encounter:")) {
+          car = {
+            uid: saved.id,
+            vid: saved.id,
+            x: saved.x,
+            y: saved.y,
+            axis: "x",
+            v: 0,
+            trunk: null,
+          };
+          city.cars.push(car);
+        }
+        if (!car && !String(saved.id).startsWith("encounter:"))
+          car = city.cars[i];
         if (!car) return;
         car.uid = saved.id || car.uid || `car:g1:${i}`;
         car.fuel = saved.fuel;

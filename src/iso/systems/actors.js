@@ -66,7 +66,10 @@ export function updatePlayer(
     player.sprinting = run;
     player.stamina = Math.max(
       0,
-      Math.min(100, (player.stamina ?? 100) + (run ? -22 : 9) * dt),
+      Math.min(
+        100,
+        (player.stamina ?? 100) + (run ? -22 : 9 * (mods?.staminaK ?? 1)) * dt,
+      ),
     );
     if (player.stamina <= 0) player.exhausted = true;
     if (player.exhausted && player.stamina > 30) player.exhausted = false;

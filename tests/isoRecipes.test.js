@@ -11,7 +11,10 @@ import {
 } from "../src/iso/data/loot.js";
 import { CAMPS } from "../src/iso/data/camps.js";
 import { buy } from "../src/iso/systems/camps.js";
-import { craft } from "../src/iso/systems/craft.js";
+import { craft, craftStatus } from "../src/iso/systems/craft.js";
+import { createCity } from "../src/iso/world/cityGen.js";
+import { getInterior } from "../src/iso/world/interiors.js";
+import { stationAt } from "../src/iso/world/stations.js";
 import {
   addItem,
   countItem,
@@ -76,12 +79,15 @@ describe("рецепты как находки", () => {
 
   it("горячая еда готовится из тушёнки и соблюдает knownRecipes", () => {
     const recipe = RECIPES.find((entry) => entry.id === "meal");
-    expect(recipe.inputs).toEqual({ can: 1 });
+    expect(recipe.inputs).toEqual({ can: 1, water: 1 });
     const inv = createInventory(4);
     addItem(inv, "can", 1);
+    addItem(inv, "water", 1);
     expect(craft(inv, recipe, 0, null, new Set())).toBe(false);
     expect(countItem(inv, "can")).toBe(1);
-    expect(craft(inv, recipe, 0, null, new Set(["meal"]))).toBe(true);
+    expect(
+      craft(inv, recipe, 0, null, new Set(["meal"]), { station: "stove" }),
+    ).toBe(true);
     expect(countItem(inv, "can")).toBe(0);
     expect(countItem(inv, "meal")).toBe(1);
   });
@@ -100,5 +106,86 @@ describe("рецепты как находки", () => {
     expect(buy(camp, inv, 0)).toBe(false);
     expect(inv.slots).toEqual(before);
     expect(camp.stock[0].n).toBe(1);
+  });
+});
+
+describe("рабочая станция: плита", () => {
+  it("находится по реальной мебели и требует близости", () => {
+    const city = createCity(11, 4);
+    let found = null;
+    for (const building of city.buildings) {
+      if (building.locationId || building.floors !== 1) continue;
+      const stove = getInterior(city, building).furniture.find(
+        (item) => item.kind === "stove" && !item.decorative,
+      );
+      if (stove) found = { building, stove };
+      if (found) break;
+    }
+    expect(found).toBeTruthy();
+    const player = {
+      x: found.building.x + found.stove.x + found.stove.w / 2,
+      y: found.building.y + found.stove.y + found.stove.h / 2,
+      floor: 0,
+    };
+    expect(stationAt(city, player, "stove")?.kind).toBe("stove");
+    player.x = found.building.x - 3;
+    expect(stationAt(city, player, "stove")).toBeNull();
+  });
+
+  it("без плиты крафт не тратит ингредиенты", () => {
+    const recipe = RECIPES.find((entry) => entry.id === "meal");
+    const inv = createInventory(4);
+    addItem(inv, "can", 1);
+    addItem(inv, "water", 1);
+    expect(
+      craftStatus(inv, recipe, new Set(["meal"]), { station: null }).reason,
+    ).toContain("плита");
+    expect(
+      craft(inv, recipe, 0, null, new Set(["meal"]), { station: null }),
+    ).toBe(false);
+    expect(countItem(inv, "can")).toBe(1);
+    expect(countItem(inv, "water")).toBe(1);
+  });
+});
+
+describe("рабочая станция: верстак", () => {
+  it("доступен по реальной мебели в мастерской и на базе", () => {
+    const city = createCity(11, 9);
+    const workshop = city.buildings.find(
+      (building) => building.locationId === "workshop",
+    );
+    expect(workshop).toBeTruthy();
+    const station = getInterior(city, workshop).furniture.find(
+      (item) => item.kind === "base_workbench",
+    );
+    expect(station).toBeTruthy();
+    const player = {
+      x: workshop.x + station.x + station.w / 2,
+      y: workshop.y + station.y + station.h / 2,
+    };
+    expect(stationAt(city, player, "workbench")?.kind).toBe("workbench");
+    player.x = workshop.x - 3;
+    expect(stationAt(city, player, "workbench")).toBeNull();
+    const base = city.buildings.find(
+      (building) =>
+        !building.locationId &&
+        building.floors === 1 &&
+        ["house", "brick"].includes(building.style),
+    );
+    expect(base).toBeTruthy();
+    base.playerBase = true;
+    const workbench = getInterior(city, base).furniture.find(
+      (item) => item.kind === "base_workbench",
+    );
+    expect(
+      stationAt(
+        city,
+        {
+          x: base.x + workbench.x + workbench.w / 2,
+          y: base.y + workbench.y + workbench.h / 2,
+        },
+        "workbench",
+      )?.kind,
+    ).toBe("workbench");
   });
 });

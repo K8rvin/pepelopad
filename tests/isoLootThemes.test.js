@@ -109,6 +109,11 @@ describe("тематический лут интерьеров", () => {
     }
   });
 
+  it("оружейные детали находятся в обычных ящиках и мастерской", () => {
+    findLoot("residence", "crate", "weapon_part");
+    findLoot("workshop", "crate", "weapon_part");
+  });
+
   it("fixedItems не проходят через RNG и сохраняются при регистрации", () => {
     const fixedItems = [
       ["can", 2],
