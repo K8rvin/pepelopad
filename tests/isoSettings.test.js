@@ -39,6 +39,14 @@ describe("настройки", () => {
     expect(s.master).toBeCloseTo(0.3);
     expect(s.debug).toBe(true);
   });
+  it("accessibility: масштаб клампится, флаги сохраняются", () => {
+    const s = mergeSettings({ textScale: 4, shake: 0, contrast: 1 });
+    expect(s.textScale).toBe(1.3);
+    expect(s.shake).toBe(false);
+    expect(s.contrast).toBe(true);
+    expect(mergeSettings({ textScale: 0.1 }).textScale).toBe(0.9);
+    expect(mergeSettings({}).shake).toBe(true);
+  });
   it("loadSettings: битый JSON → дефолты", () => {
     const st = mockStorage();
     st.setItem("mertvyj_settings", "{broken");

@@ -15,10 +15,26 @@ import {
 } from "../data/skills.js";
 import { xpToNext } from "../systems/skills.js";
 import { countItem } from "../systems/inventory.js";
+import { craftStatus } from "../systems/craft.js";
+import { weaponDef } from "../data/weapons.js";
+import { EQUIPMENT_SLOTS } from "../systems/equipment.js";
 import { campDef, trustLevel, residents, canAfford } from "../systems/camps.js";
 import { TRUST_NAMES, DON_VALUES } from "../data/camps.js";
 import { baseCapacity, baseDefense } from "../systems/base.js";
 import { BASE_STRUCTURES } from "../data/base.js";
+
+const escapeAttr = (value) =>
+  String(value).replaceAll("&", "&amp;").replaceAll('"', "&quot;");
+const SLOT_NAMES = {
+  head: "Голова",
+  outer: "Верхняя одежда",
+  body: "Одежда тела",
+  legs: "Низ",
+  gloves: "Перчатки",
+  feet: "Обувь",
+  accessory: "Аксессуар",
+  backpack: "Рюкзак",
+};
 
 export function createUI({
   getInventory,
@@ -27,14 +43,22 @@ export function createUI({
   onTakeAll,
   onUse,
   onEquip,
+  getWeapon,
+  onSplit,
   onDrop,
   onRepair,
   onCraft,
   canCraft,
+  getKnownRecipes,
   getTutorialRecipes,
   onClose,
   getSkills,
   getMods,
+  getEquipment,
+  getLearning,
+  onWear,
+  onUnwear,
+  onRead,
   onTrunkTake,
   onTrunkPut,
   onCampBuy,
@@ -62,6 +86,9 @@ export function createUI({
   let trunkCar = null;
   let campTarget = null;
   let ctxSlot = -1; // выбранный слот рюкзака
+  let invSort = "none";
+  let craftQuery = "";
+  let craftAvailable = false;
 
   function close() {
     mode = null;
@@ -123,10 +150,34 @@ export function createUI({
       btns.push(`<button data-act="equip">Взять в руки</button>`);
     if (MELEE_ITEMS.includes(s.id) || GUN_ITEMS.includes(s.id))
       btns.push(`<button data-act="repair">Починить (1 металлолом)</button>`);
+    if (def.equipment) btns.push(`<button data-act="wear">Надеть</button>`);
+    if (def.publication) btns.push(`<button data-act="read">Читать</button>`);
+    if (s.n > 1) btns.push(`<button data-act="split">Разделить стак</button>`);
     if (!def.unique) btns.push(`<button data-act="drop">Выбросить</button>`);
+    const isWeapon = [...MELEE_ITEMS, ...GUN_ITEMS].includes(s.id);
+    const weapon = isWeapon ? weaponDef(s.id) : null;
+    const current = getWeapon?.();
+    let comparison = weapon
+      ? `<div class="item-compare">Урон ${weapon.dmg} · дистанция ${weapon.range} м · ${
+          current === s.id
+            ? "сейчас в руках"
+            : `сейчас: ${weaponDef(current).name} (${weaponDef(current).dmg || "—"})`
+        }</div>`
+      : "";
+    if (def.equipment) {
+      const equipped = getEquipment?.().slots[def.equipment.slot];
+      const effects = [
+        `защита ${Math.round((def.equipment.defense || 0) * 100)}%`,
+        `скорость ×${def.equipment.speedK ?? 1}`,
+        def.equipment.carrySlots ? `+${def.equipment.carrySlots} слотов` : null,
+      ]
+        .filter(Boolean)
+        .join(" · ");
+      comparison = `<div class="item-compare">${effects} · состояние ${s.condition ?? 100}%<br>Надето: ${equipped ? ITEMS[equipped.id].name : "пусто"}</div>`;
+    }
     return `<div class="item-actions" data-slot="${i}">
       <div class="item-caption"><span class="item-name">${def.name}</span><span class="item-count">Количество: ${s.n}</span></div>
-      <div class="item-buttons">${btns.join("")}</div></div>`;
+      ${comparison}<div class="item-buttons">${btns.join("")}</div></div>`;
   }
 
   function slotHtml(s, i) {
@@ -136,11 +187,41 @@ export function createUI({
     return `<div class="slot${sel}" data-slot="${i}" title="${def.name}">${iconHtml(s.id, 36)}<span class="n">${s.n}</span></div>`;
   }
 
+  function inventoryIndices(inv) {
+    const indices = inv.slots.map((_, i) => i);
+    if (invSort === "none") return indices;
+    return indices.sort((a, b) => {
+      const sa = inv.slots[a],
+        sb = inv.slots[b];
+      if (!sa || !sb) return sa ? -1 : sb ? 1 : a - b;
+      const da = ITEMS[sa.id],
+        db = ITEMS[sb.id];
+      if (invSort === "type") {
+        const group = (def) => def.equipment?.slot || def.kind || "supplies";
+        const byGroup = group(da).localeCompare(group(db), "ru");
+        if (byGroup) return byGroup;
+      }
+      return da.name.localeCompare(db.name, "ru") || a - b;
+    });
+  }
+
+  function inventoryTools() {
+    return `<div class="inventory-tools"><label>Сортировка <select id="invSort">
+      <option value="none" ${invSort === "none" ? "selected" : ""}>по слотам</option>
+      <option value="type" ${invSort === "type" ? "selected" : ""}>по типу</option>
+      <option value="name" ${invSort === "name" ? "selected" : ""}>по имени</option>
+    </select></label></div>`;
+  }
+
   function invPanel() {
     const inv = getInventory();
-    return `<div class="panel"><h3>Рюкзак</h3><div class="grid">${inv.slots.map(slotHtml).join("")}</div>
+    return `<div class="panel"><h3>Рюкзак</h3>${inventoryTools()}<div class="grid">${inventoryIndices(
+      inv,
+    )
+      .map((i) => slotHtml(inv.slots[i], i))
+      .join("")}</div>
       ${slotActions(inv.slots[ctxSlot], ctxSlot)}
-      <div class="hint">клик по предмету — действия · повторный клик / Esc — скрыть действия</div></div>`;
+      <div class="hint">клик по предмету — действия · «разделить стак» переносит половину в свободный слот</div></div>`;
   }
 
   function lootPanel() {
@@ -163,41 +244,78 @@ export function createUI({
     return `<div class="panel"><h3>Обыск: ${title}</h3>
       <div class="loot-list">${rows || '<div class="dim">пусто</div>'}</div>
       <button id="takeAll">Взять всё (Space)</button>
-      <h3>Рюкзак</h3><div class="grid">${inv.slots.map(slotHtml).join("")}</div>
+      <h3>Рюкзак</h3>${inventoryTools()}<div class="grid">${inventoryIndices(
+        inv,
+      )
+        .map((i) => slotHtml(inv.slots[i], i))
+        .join("")}</div>
       ${slotActions(inv.slots[ctxSlot], ctxSlot)}
       <div class="hint">клик по предмету — действия · E — верхняя вещь · Space — всё · Esc — закрыть</div></div>`;
   }
 
   function craftPanel() {
     const tutorial = getTutorialRecipes?.() || [];
-    const rows = RECIPES.map((r) => {
-      const ok = canCraft(r);
-      const ins = Object.entries(r.inputs)
-        .map(([id, n]) => `${iconHtml(id, 14)} ${n}`)
-        .join(" + ");
-      return `<div class="loot-row ${ok ? "" : "dim"} ${tutorial.includes(r.id) ? "tutorial" : ""}">${iconHtml(r.out.id, 18)} ${r.name} <span class="dim">(${ins})</span>
-        <button class="craft" data-id="${r.id}" ${ok ? "" : "disabled"}>создать</button></div>`;
-    }).join("");
-    return `<div class="panel"><h3>Крафт</h3>${tutorial.length ? '<div class="hint tutorial-hint">Олег: сначала стрелы, затем нож и аптечка. Нажми «создать» на каждой строке.</div>' : ""}<div class="loot-list">${rows}</div>
-      <div class="hint">C / Esc — закрыть</div></div>`;
+    const inv = getInventory();
+    const query = craftQuery.trim().toLocaleLowerCase("ru");
+    const recipes = RECIPES.filter((r) => {
+      if (craftAvailable && !canCraft(r)) return false;
+      if (!query) return true;
+      const ids = [r.out.id, ...Object.keys(r.inputs)];
+      return [r.name, ...ids.map((id) => ITEMS[id]?.name || id)]
+        .join(" ")
+        .toLocaleLowerCase("ru")
+        .includes(query);
+    });
+    const rows = recipes
+      .map((r) => {
+        const status = craftStatus(inv, r, getKnownRecipes?.());
+        const ok = canCraft(r) && status.ok;
+        const ins = Object.entries(r.inputs)
+          .map(([id, n]) => `${iconHtml(id, 14)} ${n}`)
+          .join(" + ");
+        const source =
+          !getKnownRecipes?.().has(r.id) && r.source
+            ? ` Найти: ${ITEMS[r.source]?.name || "тематический журнал"}.`
+            : "";
+        return `<div class="loot-row ${ok ? "" : "dim"} ${tutorial.includes(r.id) ? "tutorial" : ""}">${iconHtml(r.out.id, 18)} <span>${r.name}<small class="craft-reason">${status.ok ? ins : status.reason + source}</small></span>
+          <button class="craft" data-id="${r.id}" ${ok ? "" : "disabled"}>создать</button></div>`;
+      })
+      .join("");
+    return `<div class="panel"><h3>Крафт</h3>${tutorial.length ? '<div class="hint tutorial-hint">Олег: сначала стрелы, затем нож и аптечка. Нажми «создать» на каждой строке.</div>' : ""}
+      <div class="craft-tools"><input id="craftSearch" type="search" placeholder="Название или ресурс" value="${escapeAttr(craftQuery)}"><label><input id="craftAvailable" type="checkbox" ${craftAvailable ? "checked" : ""}> только доступные</label></div>
+      <div class="loot-list">${rows || '<div class="dim">Ничего не найдено. Попробуй название предмета или ресурса.</div>'}</div>
+      <div class="hint">Показаны входы или точная причина отказа · C / Esc — закрыть</div></div>`;
   }
 
   function charPanel() {
     const S = getSkills();
-    const row = (def, st, base) => {
+    const equipment = getEquipment?.();
+    const learning = getLearning?.();
+    const gear = EQUIPMENT_SLOTS.map((slot) => {
+      const item = equipment?.slots[slot];
+      return `<button class="equipment-slot" data-unwear="${slot}" ${item ? "" : "disabled"} title="${item ? "Снять" : "Пусто"}">
+        <span>${SLOT_NAMES[slot]}</span>${item ? `${iconHtml(item.id, 28)}<b>${ITEMS[item.id].name}</b><small>${item.condition ?? 100}%</small>` : "<b>—</b>"}
+      </button>`;
+    }).join("");
+    const row = (def, st, base, id) => {
       const max = st.level >= MAX_LEVEL;
       const pct = max
         ? 100
         : Math.min(100, Math.floor((st.xp / xpToNext(st.level, base)) * 100));
-      return `<div class="skill-row"><span class="ic">${def.icon}</span><span class="nm">${def.name}</span><span class="lv">${max ? "МАКС" : "ур. " + st.level}</span><span class="bar"><i style="width:${pct}%"></i></span><span class="ds">${def.desc}</span></div>`;
+      const boost = S.skills[id] === st && learning?.boosts[id];
+      const boostText = boost
+        ? ` Книга: ×${boost.multiplier} на ${Math.ceil(boost.xpBudget)} базового XP (ур. ${boost.minLevel}–${boost.maxLevel}).`
+        : "";
+      return `<div class="skill-row"><span class="ic">${def.icon}</span><span class="nm">${def.name}</span><span class="lv">${max ? "МАКС" : "ур. " + st.level}</span><span class="bar"><i style="width:${pct}%"></i></span><span class="ds">${def.desc}${boostText}</span></div>`;
     };
-    return `<div class="panel wide"><h3>Характеристики</h3>
+    return `<div class="panel wide"><h3>Снаряжение</h3><div class="equipment-grid">${gear}</div>
+      <h3>Характеристики</h3>
       ${Object.entries(ATTRS)
-        .map(([id, a]) => row(a, S.attrs[id], ATTR_XP_BASE))
+        .map(([id, a]) => row(a, S.attrs[id], ATTR_XP_BASE, id))
         .join("")}
       <h3>Навыки</h3>
       ${Object.entries(SKILLS)
-        .map(([id, s]) => row(s, S.skills[id], SKILL_XP_BASE))
+        .map(([id, s]) => row(s, S.skills[id], SKILL_XP_BASE, id))
         .join("")}
       <div class="hint">Навыки растут от действий: стрельба, бег, крафт, обыск, вождение, лечение, пережитые ночи. P / Esc — закрыть</div></div>`;
   }
@@ -405,6 +523,15 @@ export function createUI({
         }),
       );
     }
+    if (mode === "char") {
+      root.querySelectorAll("button[data-unwear]").forEach((button) =>
+        button.addEventListener("click", () => {
+          onUnwear?.(button.dataset.unwear);
+          render();
+        }),
+      );
+      return;
+    }
     if (mode === "base") {
       root.querySelectorAll("button[data-base]").forEach((btn) =>
         btn.addEventListener("click", () => {
@@ -460,6 +587,10 @@ export function createUI({
       );
       return;
     }
+    root.querySelector("#invSort")?.addEventListener("change", (event) => {
+      invSort = event.target.value;
+      render();
+    });
     root.querySelectorAll(".item-actions button[data-act]").forEach((btn) =>
       btn.addEventListener("click", () => {
         const i = Number(btn.closest(".item-actions").dataset.slot);
@@ -467,6 +598,9 @@ export function createUI({
         if (s) {
           if (btn.dataset.act === "use") onUse?.(s.id);
           if (btn.dataset.act === "equip") onEquip?.(s.id);
+          if (btn.dataset.act === "wear") onWear?.(i);
+          if (btn.dataset.act === "read") onRead?.(i);
+          if (btn.dataset.act === "split") onSplit?.(i);
           if (btn.dataset.act === "repair") onRepair?.(s.id);
           if (btn.dataset.act === "drop") onDrop?.(i);
         }
@@ -494,6 +628,20 @@ export function createUI({
       });
     }
     if (mode === "craft") {
+      root.querySelector("#craftSearch")?.addEventListener("input", (event) => {
+        const position = event.target.selectionStart;
+        craftQuery = event.target.value;
+        render();
+        const search = root.querySelector("#craftSearch");
+        search?.focus();
+        search?.setSelectionRange(position, position);
+      });
+      root
+        .querySelector("#craftAvailable")
+        ?.addEventListener("change", (event) => {
+          craftAvailable = event.target.checked;
+          render();
+        });
       root.querySelectorAll("button.craft").forEach((b) =>
         b.addEventListener("click", () => {
           onCraft?.(b.dataset.id);

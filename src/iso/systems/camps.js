@@ -88,8 +88,10 @@ export function buy(camp, inv, idx) {
   if (!s || s.n <= 0) return false;
   if (trustLevel(camp) < (s.minTrust || 0)) return false;
   if (!canAfford(inv, s.cost || {})) return false;
-  pay(inv, s.cost || {});
-  if (addItem(inv, s.id, 1) > 0) return false; // инвентарь полон — не продаём
+  const trial = { ...inv, slots: inv.slots.map((s) => (s ? { ...s } : null)) };
+  pay(trial, s.cost || {});
+  if (addItem(trial, s.id, 1) > 0) return false;
+  inv.slots = trial.slots;
   s.n--;
   return true;
 }

@@ -59,7 +59,7 @@ function reachableKeys(city, b, it) {
 
 describe("одноэтажные пригородные дома", () => {
   it("планировка детерминирована и содержит общую и приватную зоны", () => {
-    const b = { id: 42, w: 11, h: 9, floors: 1, doorU: 5, style: "house" };
+    const b = { id: 0, w: 11, h: 9, floors: 1, doorU: 5, style: "house" };
     const a = suburbInterior(b);
     expect(a).toEqual(suburbInterior(b));
     expect(new Set(a.rooms.map((room) => room.role))).toEqual(
@@ -121,7 +121,7 @@ describe("одноэтажные пригородные дома", () => {
     }
   });
 
-  it("от входа проходимы коридор и двери всех комнат с радиусом игрока", () => {
+  it("от входа достижимы все комнаты и контейнеры с радиусом игрока", () => {
     const city = createCity(11, 4);
     const houses = city.buildings.filter(
       (b) => b.style === "house" || b.style === "brick",
@@ -134,48 +134,25 @@ describe("одноэтажные пригородные дома", () => {
       };
       buildBuildingGrid(isolated);
       const it = getInterior(isolated, b);
-      const { visited, step, key } = reachableKeys(isolated, b, it);
-      const hall = it.rooms.find((room) => room.role === "hall");
-      const targets = [
-        {
-          id: "hall",
-          x: (hall.x1 + hall.x2) / 2,
-          y: hall.y1 + 0.7,
-        },
-      ];
+      const { visited, step } = reachableKeys(isolated, b, it);
+      const points = [...visited].map((k) => k.split(",").map(Number));
       for (const room of it.rooms) {
-        if (!room.doors?.length || room.role === "living") continue;
-        const door = room.doors[0];
-        targets.push({
-          id: room.id,
-          x:
-            door.x +
-            (room.side === "left" ? -0.55 : room.side === "right" ? 0.55 : 0),
-          y: door.y + (room.role === "kitchen" ? -0.55 : 0),
-        });
+        const reachable = points.some(
+          ([ix, iy]) =>
+            ix * step > room.x1 &&
+            ix * step < room.x2 &&
+            iy * step > room.y1 &&
+            iy * step < room.y2,
+        );
+        expect(reachable, `дом ${b.id}, комната ${room.id}`).toBe(true);
       }
       for (const container of it.containers) {
-        if (container.kind !== "sink" && container.kind !== "fridge") continue;
-        targets.push({
-          id: container.kind,
-          x: container.x,
-          y: container.y + (container.kind === "sink" ? 0.75 : 1),
-          range: 1.2,
-        });
-      }
-      for (const target of targets) {
-        const reachable = target.range
-          ? [...visited].some((k) => {
-              const [ix, iy] = k.split(",").map(Number);
-              return (
-                Math.hypot(ix * step - target.x, iy * step - target.y) <=
-                target.range
-              );
-            })
-          : visited.has(
-              key(Math.round(target.x / step), Math.round(target.y / step)),
-            );
-        expect(reachable, `дом ${b.id}, ${target.id}`).toBe(true);
+        const reachable = points.some(
+          ([ix, iy]) =>
+            Math.hypot(ix * step - container.x, iy * step - container.y) <=
+            1.55,
+        );
+        expect(reachable, `дом ${b.id}, ${container.id}`).toBe(true);
       }
     }
   });

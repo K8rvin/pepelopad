@@ -212,7 +212,7 @@ describe("глубина актёра относительно фасада", ()
   });
 });
 
-describe("сейв v6: миграции карты и интерьеров", () => {
+describe("сейв v8: миграции карты и интерьеров", () => {
   beforeEach(() => mockStorage());
 
   const saveState = () => {
@@ -229,11 +229,11 @@ describe("сейв v6: миграции карты и интерьеров", () 
     };
   };
 
-  it("v3 → v6: мировые дельты и позиция сброшены, прогресс сохранён", () => {
+  it("v3 → v8: мировые дельты и позиция сброшены, прогресс сохранён", () => {
     const st = saveState();
     gainXp(st.skills, "archery", 500);
     const data = saveGame(st);
-    localStorage.removeItem("pepelopad_city_v6");
+    localStorage.removeItem("pepelopad_city_v8");
     data.v = 3;
     data.zombies = [{ x: 1, y: 2, hp: 70, dead: false }];
     data.cars = [{ fuel: 10, hp: 100, heading: 0, x: 3, y: 4 }];
@@ -242,7 +242,7 @@ describe("сейв v6: миграции карты и интерьеров", () 
     data.player = { x: 500, y: 500, level: 2 };
     localStorage.setItem("pepelopad_city_v3", JSON.stringify(data));
     const loaded = loadGameData();
-    expect(loaded.v).toBe(6);
+    expect(loaded.v).toBe(8);
     expect(loaded.zombies).toEqual([]);
     expect(loaded.cars).toEqual([]);
     expect(loaded.windows).toEqual([]);
@@ -257,10 +257,10 @@ describe("сейв v6: миграции карты и интерьеров", () 
     expect(fresh.player.x).toBe(PITCH + 42);
   });
 
-  it("v4 → v6: старые индексные интерьерные ID отфильтрованы, мировой лут сохранён", () => {
+  it("v4 → v8: старые индексные интерьерные ID отфильтрованы, мировой лут сохранён", () => {
     const st = saveState();
     const data = saveGame(st);
-    localStorage.removeItem("pepelopad_city_v6");
+    localStorage.removeItem("pepelopad_city_v8");
     data.v = 4;
     data.opened = [
       ["int0_0", [{ id: "meds", n: 1 }]],
@@ -269,7 +269,7 @@ describe("сейв v6: миграции карты и интерьеров", () 
     ];
     localStorage.setItem("pepelopad_city_v4", JSON.stringify(data));
     const loaded = loadGameData();
-    expect(loaded.v).toBe(6);
+    expect(loaded.v).toBe(8);
     expect(loaded.opened.map(([id]) => id)).toEqual(["dn0", "br0"]);
     expect(loaded.inv).toEqual(st.inv.slots);
     expect(loaded.quests).toBeNull();

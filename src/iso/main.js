@@ -7,9 +7,14 @@ import { createLoop } from "./loop.js";
 import { buildRenderPayload } from "./render/payload.js";
 import { initVehicles, updateVehicle, exitCar } from "./systems/vehicles.js";
 import { PITCH, GEN_VERSION } from "./world/cityGen.js";
-import { createCity, buildSolidIndex } from "./world/cityGen.js";
+import {
+  createCity,
+  buildSolidIndex,
+  solidRectAt,
+  tileAt,
+} from "./world/cityGen.js";
 import { loadAssets, SPRTEX } from "./render/assets.js";
-import { makeGroundSet } from "./render/tiles.js";
+import { makeGroundSet, T_ASPHALT } from "./render/tiles.js";
 import { prewarmTextureTiles } from "./render/chunks.js";
 import {
   makeTree,
@@ -48,6 +53,7 @@ import {
   countItem,
   removeItem,
   resizeInventory,
+  splitStack,
 } from "./systems/inventory.js";
 import {
   createLoot,
@@ -75,7 +81,11 @@ import { RECIPES } from "./data/recipes.js";
 import { canCraft, craft } from "./systems/craft.js";
 import { createNpcs, npcNear } from "./systems/npcs.js";
 import { playerInside } from "./render/renderer.js";
-import { getInterior, groundWindows } from "./world/interiors.js";
+import {
+  getInterior,
+  groundWindows,
+  buildingAtPoint,
+} from "./world/interiors.js";
 import {
   createQuests,
   goalText,
@@ -90,6 +100,7 @@ import {
   hasSave,
   deleteSave,
   applySave,
+  normalizeSaveData,
 } from "./persistence/save.js";
 import {
   loadSettings,
@@ -159,6 +170,26 @@ import {
 import { showEpilogueScreen } from "./ui/epilogue.js";
 import { storyPoint } from "./world/storyLocations.js";
 import { createStats, deathPenalty, applyPenalty } from "./systems/stats.js";
+import {
+  createEquipment,
+  equip,
+  unequip,
+  equipmentMods,
+} from "./systems/equipment.js";
+import {
+  createLearning,
+  serializeLearning,
+  restoreLearning,
+  startReading,
+  pauseReading,
+  resumeReading,
+  updateReading,
+} from "./systems/learning.js";
+import { STARTER_RECIPE_IDS } from "./data/recipes.js";
+import { createReadingPanel } from "./ui/reading.js";
+import { createEncounters } from "./systems/encounters.js";
+import { openDialogue } from "./systems/dialogue.js";
+import { ENCOUNTER_CARD_MAP } from "./data/encounters.js";
 
 // фатальная ошибка: показываем отчёт вместо чёрного экрана, цикл останавливаем
 function fatal(err) {
@@ -211,7 +242,7 @@ export async function boot() {
   await step(0.02, assetStage.textures);
   await loadAssets((f, kind) => loading.set(0.02 + f * 0.62, assetStage[kind]));
   await step(0.66, "Строим здания и дороги…");
-  const city = createCity(seed, nb);
+  const city = createCity(seed, nb, { stream: true });
   initActors(seed);
 
   await step(0.76, "Сажаем деревья и зажигаем фонари…");
@@ -270,12 +301,13 @@ export async function boot() {
   };
   const spawn = { x: player.x, y: player.y };
   // стартовая зона спокойна: зомби ближе 10 м отодвигаем вместе с якорем
-  for (const z of city.zombies) {
+  for (const z of city.stream ? city.stream.catalog.values() : city.zombies) {
     if (z.dead || Math.hypot(z.x - spawn.x, z.y - spawn.y) >= 10) continue;
     const a = Math.atan2(z.y - spawn.y, z.x - spawn.x);
     z.x = z.tx = z.homeX = spawn.x + Math.cos(a) * 14;
     z.y = z.ty = z.homeY = spawn.y + Math.sin(a) * 14;
   }
+  city.stream?.sync(player.x, player.y);
   const cam = { x: player.x, y: player.y };
   const keys = {};
   // состояние кадра для обработчиков ввода и тика (объявлено до attachInput)
@@ -284,7 +316,20 @@ export async function boot() {
   initCombat(seed);
   const survival = createSurvival();
   const skills = createSkills();
+  const equipment = createEquipment();
+  const learning = createLearning();
+  for (const id of STARTER_RECIPE_IDS) learning.knownRecipes.add(id);
   const craftRng = mulberry32(seed * 31 + 11);
+  function combinedModifiers() {
+    const base = modifiers(skills);
+    const gear = equipmentMods(equipment);
+    return {
+      ...base,
+      speedK: base.speedK * gear.speedK,
+      carrySlots: base.carrySlots + gear.carrySlots,
+      defense: gear.defense,
+    };
+  }
   let mods = NEUTRAL_MODS;
   const inv = createInventory(24);
   const loot = createLoot(city);
@@ -306,6 +351,7 @@ export async function boot() {
   const npcs = createNpcs(city, PITCH, camps, survivors, story);
   const siege = createSiege();
   const stats = createStats();
+  const encounters = createEncounters(seed);
   const levelFx = createLevelUp();
   const comic = createComic();
   const barks = createBarks(seed);
@@ -313,6 +359,14 @@ export async function boot() {
 
   // слой презентации: настройки, звук, HUD, карта, меню
   const settings = loadSettings(localStorage);
+  function applyPresentationSettings() {
+    document.documentElement.style.setProperty(
+      "--text-scale",
+      settings.textScale,
+    );
+    document.body.classList.toggle("high-contrast", settings.contrast);
+  }
+  applyPresentationSettings();
   const audio = createAudio();
   audio.setVolumes(settings);
   const hud = createHud({
@@ -341,6 +395,7 @@ export async function boot() {
       saveSettings(settings, localStorage);
       audio.setVolumes(settings);
       hud.setDebug(settings.debug);
+      applyPresentationSettings();
     },
     onStartFresh: () => {},
     onContinue: () => {},
@@ -365,7 +420,7 @@ export async function boot() {
   if (!wantNew) {
     const data = chooseNewestSave(
       hasSave() ? loadGameData() : null,
-      await platform.loadCloud(),
+      normalizeSaveData(await platform.loadCloud()),
     );
     if (data && data.seed === seed && data.nb === nb) {
       applySave(data, {
@@ -377,6 +432,8 @@ export async function boot() {
         loot,
         quests,
         skills,
+        equipment,
+        learning,
         camps,
         base,
         story,
@@ -384,6 +441,8 @@ export async function boot() {
         interactions,
         survivors,
         siege,
+        map,
+        veh,
       });
       // раскладка мира изменилась: дельты сброшены, игрок возвращается к спавну
       if (data.genVersion !== GEN_VERSION) {
@@ -392,6 +451,10 @@ export async function boot() {
         player.floor = 0;
       }
       buildSolidIndex(city);
+      city.stream?.sync(player.x, player.y);
+      if (data.encounters)
+        for (const event of encounters.restore(data.encounters))
+          handleEncounterEvent(event);
       loaded = true;
     }
   }
@@ -400,22 +463,79 @@ export async function boot() {
     addItem(inv, "can", 2);
     addItem(inv, "meds", 1);
   }
-  mods = modifiers(skills);
+  mods = combinedModifiers();
   resizeInventory(inv, mods.carrySlots);
   combat.playerMaxHp = mods.maxHp;
 
   const toast = (msg) => hud.toast(msg);
   const skillXp = (id, n) => {
-    for (const ev of gainXp(skills, id, n)) {
+    for (const ev of gainXp(skills, id, n, learning)) {
       pushLevelUp(levelFx, ev, player.x, player.y);
       if (ev.kind === "attr" && ev.id === "strength")
-        resizeInventory(inv, modifiers(skills).carrySlots);
+        resizeInventory(inv, combinedModifiers().carrySlots);
     }
   };
   let dialogueUI;
   const documentReader = createDocumentReader({
     root: document.getElementById("reader"),
   });
+  const readingPanel = createReadingPanel({
+    root: document.getElementById("reading"),
+    onResume: () => {
+      resumeReading(learning);
+      readingPanel.render(learning, true);
+    },
+    onStop: () => {
+      pauseReading(learning, "manual");
+      readingPanel.hide();
+    },
+  });
+  function safeReadingSpot() {
+    if (frameState.insideB?.playerBase) return true;
+    return interactions.objects.some(
+      (object) =>
+        object.action === "sleep" &&
+        Math.hypot(player.x - object.x, player.y - object.y) < 3,
+    );
+  }
+  function updateLearning(dt) {
+    const event = updateReading(learning, dt, {
+      threat: city.zombies.some(
+        (z) =>
+          !z.dead &&
+          z.alertT > 0 &&
+          (z.floor || 0) === (player.floor || 0) &&
+          Math.hypot(z.x - player.x, z.y - player.y) < 8,
+      ),
+      pain: combat.dead || combat.hurtFlash > 0,
+      hunger: survival.hunger <= 25,
+      moving: keys.KeyW || keys.KeyA || keys.KeyS || keys.KeyD,
+    });
+    if (event) {
+      if (event.type === "readingInterrupted") {
+        const reasons = {
+          threat: "Зомби рядом. Чтение прервано, страница сохранена.",
+          pain: "Боль мешает читать. Прогресс сохранён.",
+          hunger: "Слишком голодно для чтения. Прогресс сохранён.",
+          movement: "Шаг остановил чтение. Прогресс сохранён.",
+        };
+        toast(reasons[event.reason] || "Чтение отложено.");
+      } else if (event.type === "skillBookCompleted") {
+        toast(
+          `Книга изучена: ×${event.boost.multiplier} к XP практики, ещё ${event.boost.xpBudget} базового XP.`,
+          true,
+        );
+      } else if (event.type === "recipeLearned") {
+        removeItem(inv, event.id, 1);
+        toast(`Рецепт изучен: ${event.recipeId}.`, true);
+      } else if (event.type === "recipeDuplicate") {
+        removeItem(inv, event.id, 1);
+        skillXp(event.xp.skill, event.xp.amount);
+        toast("Повторный журнал: +5 XP крафта.");
+      }
+    }
+    readingPanel.render(learning);
+  }
   const campaign = createCampaignRuntime(
     {
       city,
@@ -448,9 +568,197 @@ export async function boot() {
       readDocument: (id) => documentReader.open(id),
       ending: (id) => showEpilogue(id),
       noise: (radius) => alertNear(city, player.x, player.y, radius, 8),
+      encounterTalk: openEncounterDialogue,
+      encounterChoice: chooseEncounterOption,
       rebuild: () => buildSolidIndex(city),
     },
   );
+  function encounterContext() {
+    const building = buildingAtPoint(city, player.x, player.y);
+    let district = building ? "residential" : "suburb";
+    if (["workshop", "gas"].includes(building?.locationId))
+      district = "industrial";
+    else if (["market", "police"].includes(building?.locationId))
+      district = "commercial";
+    else if (!building && tileAt(city, player.x, player.y) === T_ASPHALT)
+      district = "road";
+    return {
+      player,
+      district,
+      tod: survival.tod,
+      survival,
+      noise: player.crouched ? 0 : player.sprinting ? 1 : 0.5,
+      story,
+      inv,
+      quests,
+      questDefs: ALL_QUESTS,
+      camps,
+      camera: {
+        visibleBounds: {
+          minX: cam.x - W / (48 * zoom) - 8,
+          maxX: cam.x + W / (48 * zoom) + 8,
+          minY: cam.y - H / (24 * zoom) - 8,
+          maxY: cam.y + H / (24 * zoom) + 8,
+        },
+      },
+      canSpawnAt: (point) =>
+        point.x > 2 &&
+        point.y > 2 &&
+        point.x < city.SIZE - 2 &&
+        point.y < city.SIZE - 2 &&
+        !solidRectAt(city, point.x, point.y, 0.7),
+    };
+  }
+
+  function removeEncounterEntities(encounterId) {
+    for (let i = npcs.length - 1; i >= 0; i--)
+      if (npcs[i].encounterId === encounterId) npcs.splice(i, 1);
+    for (let i = interactions.objects.length - 1; i >= 0; i--)
+      if (interactions.objects[i].encounterId === encounterId)
+        interactions.objects.splice(i, 1);
+    for (let i = loot.containers.length - 1; i >= 0; i--)
+      if (loot.containers[i].encounterId === encounterId)
+        loot.containers.splice(i, 1);
+  }
+
+  function spawnEncounterEntities(encounterId, spawns) {
+    for (const spawn of spawns || []) {
+      if (spawn.kind === "npc") {
+        if (npcs.some((npc) => npc.id === spawn.id)) continue;
+        npcs.push({
+          ...spawn,
+          r: 0.32,
+          hp: 60,
+          maxHp: 60,
+          sprite: "survivor",
+          hidden: !!spawn.hidden,
+        });
+      } else if (spawn.kind === "object") {
+        if (interactions.objects.some((object) => object.id === spawn.id))
+          continue;
+        interactions.objects.push({
+          ...spawn,
+          kind:
+            spawn.objectType === "encounter_radio"
+              ? "radio"
+              : spawn.objectType === "encounter_car"
+                ? "vehicle"
+                : "cache",
+          action: "encounter",
+          visible: true,
+          uses: 0,
+        });
+      } else if (spawn.kind === "loot") {
+        if (loot.containers.some((container) => container.id === spawn.id))
+          continue;
+        loot.containers.push({
+          ...spawn,
+          kind: "crate",
+          fixedItems: spawn.items,
+          src: null,
+        });
+      } else if (spawn.kind === "zombie") {
+        const exists = city.stream
+          ? city.stream.some(
+              (z) =>
+                z.questGroup === encounterId &&
+                Math.hypot(z.x - spawn.x, z.y - spawn.y) < 1,
+            )
+          : city.zombies.some(
+              (z) =>
+                z.questGroup === encounterId &&
+                Math.hypot(z.x - spawn.x, z.y - spawn.y) < 1,
+            );
+        if (exists) continue;
+        const zombie = spawnZombie(
+          city,
+          spawn.x,
+          spawn.y,
+          spawn.zombieType || "walker",
+        );
+        if (zombie) zombie.questGroup = encounterId;
+      }
+    }
+  }
+
+  function handleEncounterEvent(event) {
+    if (!event) return;
+    if (event.type === "spawn")
+      spawnEncounterEntities(
+        event.encounter?.id || event.encounterId,
+        event.spawns,
+      );
+    else if (event.type === "cancel")
+      removeEncounterEntities(event.encounterId);
+  }
+
+  function openEncounterDialogue() {
+    const active = encounters.active;
+    if (!active) return false;
+    const card = ENCOUNTER_CARD_MAP[active.cardId];
+    openDialogue(campaign.dialogue, {
+      id: active.id,
+      npc: "survivor",
+      title: card.dialogue.title,
+      lines: card.dialogue.lines,
+      choices: card.dialogue.choices,
+      critical: true,
+      encounter: true,
+    });
+    dialogueUI?.render(campaign.dialogue);
+    return true;
+  }
+
+  function chooseEncounterOption(choice) {
+    const location = encounters.active
+      ? { x: encounters.active.x, y: encounters.active.y }
+      : null;
+    const result = encounters.choose(choice.id, encounterContext());
+    if (!result.ok) {
+      const reasons = {
+        missing_items: "Не хватает предметов для этого решения.",
+        inventory_full: "Сначала освободи место в рюкзаке.",
+      };
+      toast(reasons[result.reason] || "Это решение сейчас недоступно.");
+      dialogueUI?.render(campaign.dialogue);
+      return false;
+    }
+    campaign.close(true);
+    for (const event of result.events) handleEncounterEvent(event);
+    for (const command of result.commands) {
+      if (command.type !== "follow") continue;
+      const index = npcs.findIndex((npc) => npc.id === command.id);
+      if (index < 0) continue;
+      const npc = npcs[index];
+      npcs.splice(index, 1);
+      survivors.push({
+        ...npc,
+        state: "following",
+        hidden: false,
+        hp: npc.hp || 60,
+        maxHp: npc.maxHp || 60,
+      });
+      toast(`${npc.name} идёт с тобой. G — следовать или ждать.`);
+    }
+    removeEncounterEntities(result.encounterId);
+    if (location && ["radio_call", "false_safety"].includes(result.cardId)) {
+      map.setMarker({
+        ...location,
+        name:
+          result.cardId === "radio_call"
+            ? "Источник радиосигнала"
+            : "Подозрительный тайник",
+      });
+    }
+    if (result.outcome.message) toast(result.outcome.message, true);
+    return true;
+  }
+
+  function updateEncounterRuntime(dt) {
+    for (const event of encounters.update(dt, encounterContext()))
+      handleEncounterEvent(event);
+  }
+
   const questEvent = (type, data) => campaign.event(type, data);
   combat.onKill = (source, z) => {
     questEvent("kill", { group: z?.questGroup, zombieType: z?.type });
@@ -576,8 +884,8 @@ export async function boot() {
     getInventory: () => inv,
     getLootState: (c) => loot.opened.get(c.id),
     onTake: (c, i) => {
-      const { id, took } = takeFrom(loot, c, i, (id2, n) =>
-        addItem(inv, id2, n),
+      const { id, took } = takeFrom(loot, c, i, (id2, n, source) =>
+        addItem(inv, id2, n, source),
       );
       if (took > 0) {
         questEvent("loot", { id, n: took });
@@ -589,8 +897,8 @@ export async function boot() {
       if ((loot.opened.get(c.id) || []).every((s) => !s)) ui.close();
     },
     onTakeAll: (c) => {
-      for (const [id, took] of takeAll(loot, c, (id2, n) =>
-        addItem(inv, id2, n),
+      for (const [id, took] of takeAll(loot, c, (id2, n, source) =>
+        addItem(inv, id2, n, source),
       )) {
         questEvent("loot", { id, n: took });
         skillXp("scavenging", took);
@@ -602,6 +910,38 @@ export async function boot() {
     },
     onUse: (id) => useItem(id),
     onEquip: (id) => equipWeapon(id),
+    getWeapon: () => player.weapon,
+    getEquipment: () => equipment,
+    getLearning: () => learning,
+    onWear: (slotIndex) => {
+      if (equip(inv, equipment, slotIndex, modifiers(skills).carrySlots)) {
+        mods = combinedModifiers();
+        audio.play("equip");
+      } else toast("Нельзя надеть: проверь место и занятые слоты рюкзака.");
+    },
+    onUnwear: (slot) => {
+      if (unequip(inv, equipment, slot, modifiers(skills).carrySlots)) {
+        mods = combinedModifiers();
+        audio.play("equip");
+      } else toast("Нельзя снять: освободи место в рюкзаке.");
+    },
+    onRead: (slotIndex) => {
+      const stack = inv.slots[slotIndex];
+      if (!stack) return;
+      const event = startReading(learning, stack.id, safeReadingSpot());
+      if (!event) return;
+      if (event.type === "alreadyRead") {
+        toast("Эта книга уже изучена. Теперь нужен практический опыт.");
+        return;
+      }
+      ui.close();
+      readingPanel.render(learning, true);
+      if (event.warning) toast("Чтение на улице рискованно и идёт медленнее.");
+    },
+    onSplit: (slotIndex) => {
+      if (splitStack(inv, slotIndex) < 0)
+        toast("Нужен свободный слот для второй половины стака.");
+    },
     onRepair: (id) => {
       // ремонт оружия металлоломом (этап 102)
       if (!(id in player.wear)) return;
@@ -632,7 +972,10 @@ export async function boot() {
     },
     onCraft: (id) => {
       const r = RECIPES.find((r) => r.id === id);
-      if (r && craft(inv, r, mods.craftBonus, craftRng)) {
+      if (
+        r &&
+        craft(inv, r, mods.craftBonus, craftRng, learning.knownRecipes)
+      ) {
         toast(`Создано: ${r.name}`);
         skillXp("crafting", 8);
         stats.crafts++;
@@ -640,7 +983,8 @@ export async function boot() {
         audio.play("craft");
       }
     },
-    canCraft: (r) => canCraft(inv, r),
+    canCraft: (r) => canCraft(inv, r, learning.knownRecipes),
+    getKnownRecipes: () => learning.knownRecipes,
     getTutorialRecipes: () =>
       isTutorialCraft(quests) ? ["arrows", "knife", "medkit"] : [],
     onClose: () => {
@@ -664,7 +1008,7 @@ export async function boot() {
       const tr = trunkCar?.trunk;
       const s = tr?.slots[i];
       if (!s) return;
-      const left = addItem(inv, s.id, s.n);
+      const left = addItem(inv, s.id, s.n, s);
       s.n = left;
       if (!left) tr.slots[i] = null;
       audio.play("pickup");
@@ -673,8 +1017,8 @@ export async function boot() {
       const tr = trunkCar?.trunk;
       const s = inv.slots[i];
       if (!tr || !s) return;
-      const left = addItem(tr, s.id, s.n);
-      inv.slots[i] = left ? { id: s.id, n: left } : null;
+      const left = addItem(tr, s.id, s.n, s);
+      inv.slots[i] = left ? { ...s, n: left } : null;
       audio.play("pickup");
     },
     onCampBuy: (i) => {
@@ -725,7 +1069,7 @@ export async function boot() {
     onBaseTake: (i) => {
       const s = base.storage.slots[i];
       if (!s) return;
-      const left = addItem(inv, s.id, s.n);
+      const left = addItem(inv, s.id, s.n, s);
       s.n = left;
       if (!left) base.storage.slots[i] = null;
       audio.play("pickup");
@@ -733,8 +1077,8 @@ export async function boot() {
     onBasePut: (i) => {
       const s = inv.slots[i];
       if (!s) return;
-      const left = addItem(base.storage, s.id, s.n);
-      inv.slots[i] = left ? { id: s.id, n: left } : null;
+      const left = addItem(base.storage, s.id, s.n, s);
+      inv.slots[i] = left ? { ...s, n: left } : null;
       audio.play("pickup");
     },
     getHome: () => story.home,
@@ -742,7 +1086,7 @@ export async function boot() {
       const slots = story.home.storage;
       const s = slots[i];
       if (!s) return;
-      const left = addItem(inv, s.id, s.n);
+      const left = addItem(inv, s.id, s.n, s);
       s.n = left;
       if (!left) slots[i] = null;
       audio.play("pickup");
@@ -754,8 +1098,8 @@ export async function boot() {
         slots: story.home.storage,
         size: story.home.storage.length,
       };
-      const left = addItem(homeInv, s.id, s.n);
-      inv.slots[i] = left ? { id: s.id, n: left } : null;
+      const left = addItem(homeInv, s.id, s.n, s);
+      inv.slots[i] = left ? { ...s, n: left } : null;
       audio.play("pickup");
     },
     getJournal: () => ({ quests, story, stats, survival, combat }),
@@ -774,6 +1118,8 @@ export async function boot() {
       loot,
       quests,
       skills,
+      equipment,
+      learning,
       camps,
       base,
       story,
@@ -781,6 +1127,9 @@ export async function boot() {
       interactions,
       survivors,
       siege,
+      map,
+      veh,
+      encounters,
     });
     platform.saveCloud(data);
     return data;
@@ -928,11 +1277,21 @@ export async function boot() {
       player.y = y;
       cam.x = x;
       cam.y = y;
+      city.stream?.sync(
+        x,
+        y,
+        siege.active && siege.gate
+          ? [{ x: siege.gate.x + siege.gate.w / 2, y: siege.gate.y }]
+          : [],
+      );
     },
     setTod: (v) => (survival.tod = v),
     setHighlight,
     getHighlight: () => highlightVariant,
     skills,
+    equipment,
+    learning,
+    encounters,
     veh,
     gainXp: skillXp,
     give: (id, n = 1) => addItem(inv, id, n),
@@ -1039,6 +1398,10 @@ export async function boot() {
   }
 
   function beginStoryInteraction(object) {
+    if (object.encounterId) {
+      openEncounterDialogue();
+      return;
+    }
     if (["homeStorage", "sleep", "toggleGenerator"].includes(object.action)) {
       campaign.interact(object);
       return;
@@ -1112,6 +1475,7 @@ export async function boot() {
       base,
       zombies: city.zombies,
       companion: activeCompanion(survivors, player),
+      car: veh.inCar || veh.lastCar || null,
     };
   }
   function hudState() {
@@ -1145,6 +1509,7 @@ export async function boot() {
         veh,
         npcs,
         survivors,
+        equipment,
         interactions,
         frameState,
         story,
@@ -1160,6 +1525,7 @@ export async function boot() {
         getSearch: () => search,
         getHighlight: () => highlightVariant,
         getDebugSolids: () => debugSolids,
+        getShake: () => settings.shake,
       },
       aim,
       night,
@@ -1185,6 +1551,8 @@ export async function boot() {
     stats,
     npcs,
     survivors,
+    siege,
+    equipment,
     veh,
     comic,
     barks,
@@ -1230,7 +1598,7 @@ export async function boot() {
     objectiveState,
     objectiveHint,
     mapState,
-    modifiers,
+    modifiers: combinedModifiers,
     removeItem,
     countItem,
     toast,
@@ -1241,6 +1609,8 @@ export async function boot() {
     exitCar,
     updatePlayer,
     updateSurvival,
+    updateLearning,
+    updateEncounterRuntime,
     campsNewDay,
     baseNewDay,
     spawnZombie,

@@ -20,6 +20,8 @@ export function createLoop(deps) {
     stats,
     npcs,
     survivors,
+    siege,
+    equipment,
     veh,
     comic,
     barks,
@@ -78,6 +80,8 @@ export function createLoop(deps) {
     exitCar,
     updatePlayer,
     updateSurvival,
+    updateLearning,
+    updateEncounterRuntime,
     campsNewDay,
     baseNewDay,
     spawnZombie,
@@ -112,6 +116,7 @@ export function createLoop(deps) {
   let alertSayT = 0;
   let wasChased = false;
   let saveT = 15;
+  let streamT = 0;
 
   function tick(t) {
     const dt = Math.min(0.05, (t - lastT) / 1000);
@@ -188,6 +193,7 @@ export function createLoop(deps) {
         }
       }
     }
+    updateLearning(dt);
     const canMove =
       !ui.isOpen() &&
       !campaign.dialogue.conversation &&
@@ -241,6 +247,20 @@ export function createLoop(deps) {
       audio.play("boss");
     }
     campaign.update(dt, veh.inCar);
+    updateEncounterRuntime(dt);
+    if (city.stream) {
+      streamT -= dt;
+      if (streamT <= 0) {
+        streamT = 0.25;
+        city.stream.sync(
+          player.x,
+          player.y,
+          siege.active && siege.gate
+            ? [{ x: siege.gate.x + siege.gate.w / 2, y: siege.gate.y }]
+            : [],
+        );
+      }
+    }
     updateZombies(
       city,
       city.zombies,
@@ -309,6 +329,7 @@ export function createLoop(deps) {
       mods,
       survivors,
       npcs,
+      equipment,
     );
     updateBarks(
       barks,

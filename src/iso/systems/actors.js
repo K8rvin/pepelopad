@@ -10,6 +10,7 @@ import {
   NPC_BORED_T,
   NPC_IGNORE_T,
 } from "../data/zombies.js";
+import { createZombieState } from "../world/zombieFactory.js";
 import { hasLineOfSight, noiseProfile, WALL_LOUD_NOISE } from "./stealth.js";
 
 let rng = mulberry32(1);
@@ -107,49 +108,23 @@ export function updatePlayer(
 
 // спавн зомби типа: переиспользует мёртвых (капа популяции), иначе push
 export function spawnZombie(city, x, y, type = "walker") {
-  const t = ZTYPES[type] || ZTYPES.walker;
+  if (city.stream) {
+    if (city.stream.catalog.size >= ZOMBIE_CAP) return null;
+    return city.stream.spawn(x, y, type);
+  }
   let z = city.zombies.find((k) => k.dead);
   if (!z) {
     if (city.zombies.length >= ZOMBIE_CAP) return null;
     z = {};
     city.zombies.push(z);
   }
-  z.x = x;
-  z.y = y;
-  z.r = 0.35;
-  z.type = type;
-  z.hp = t.hp;
-  z.dead = false;
-  z.pose = 0;
-  z.animT = rng() * 5;
-  z.walkPh = rng() * Math.PI * 2; // разнобой походки в стае
-  z.tx = x;
-  z.ty = y;
-  z.retarget = 0;
-  z.alertT = 0;
-  z.questGroup = null;
-  z.siege = false;
-  z.winding = false;
-  z.attackCd = 0;
-  z.floor = 0;
-  z.homeX = x;
-  z.homeY = y;
-  // полный сброс «прошлой жизни»: иначе воскрешённый зомби появляется
-  // со стрелами в теле, в огне, в кадре урона и со сломанной стадностью
-  z.hurtT = 0;
-  z.attackT = 0;
-  z.attackTarget = null;
-  z.burnT = 0;
-  z.arrows = null;
-  z.stuck = 0;
-  z.detourT = 0;
-  z.face = 1;
-  z.dir = "right";
-  z.moving = false;
-  z.summonCd = null;
-  z.propagated = false;
-  z.npcFixT = 0;
-  z.npcIgnoreT = 0;
+  const fresh = createZombieState({
+    uid: z.uid || `z:legacy:${city.zombies.length}`,
+    x,
+    y,
+    type,
+  });
+  Object.assign(z, fresh);
   return z;
 }
 
@@ -185,7 +160,8 @@ export function updateZombies(
     z.hurtT = Math.max(0, (z.hurtT || 0) - dt);
     z.attackT = Math.max(0, (z.attackT || 0) - dt);
     // дальние зомби спят (не видны на экране)
-    if (Math.abs(z.x - player.x) + Math.abs(z.y - player.y) > 80) continue;
+    if (Math.abs(z.x - player.x) + Math.abs(z.y - player.y) > 80 && !z.siege)
+      continue;
     const t = ZTYPES[z.type || "walker"];
     z.retarget -= dt;
     if (z.alertT > 0) {

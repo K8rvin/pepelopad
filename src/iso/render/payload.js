@@ -27,6 +27,7 @@ export function buildRenderPayload(deps, aim, night, t) {
     veh,
     npcs,
     survivors,
+    equipment,
     interactions,
     frameState,
     story,
@@ -42,6 +43,7 @@ export function buildRenderPayload(deps, aim, night, t) {
     getSearch,
     getHighlight,
     getDebugSolids,
+    getShake,
   } = deps;
   return {
     ctx,
@@ -70,6 +72,7 @@ export function buildRenderPayload(deps, aim, night, t) {
     inCar: !!veh.inCar,
     npcs,
     survivors,
+    equipment,
     interactions,
     interactionTarget: frameState.interaction,
     story,
@@ -102,5 +105,6 @@ export function buildRenderPayload(deps, aim, night, t) {
     })(),
     highlight: getHighlight(),
     showSolids: getDebugSolids(),
+    shakeEnabled: getShake?.() !== false,
   };
 }

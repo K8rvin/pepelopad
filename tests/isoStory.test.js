@@ -58,7 +58,7 @@ function state() {
   };
 }
 
-describe("сохранение кампании v6", () => {
+describe("сохранение кампании v8", () => {
   beforeEach(() => mockStorage());
 
   it("сохраняет этап, улики, дом, объекты, выжившего и контрольную точку осады", () => {
@@ -119,10 +119,10 @@ describe("сохранение кампании v6", () => {
     data.v = 5;
     data.quests = { i: 4, prog: {}, done: ["m1", "m2"] };
     data.story = { i: 3, flags: { hope: true } };
-    localStorage.removeItem("pepelopad_city_v6");
+    localStorage.removeItem("pepelopad_city_v8");
     localStorage.setItem("pepelopad_city_v5", JSON.stringify(data));
     const migrated = loadGameData();
-    expect(migrated.v).toBe(6);
+    expect(migrated.v).toBe(8);
     expect(migrated.quests).toBeNull();
     const fresh = state();
     applySave(migrated, fresh);

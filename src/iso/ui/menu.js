@@ -99,10 +99,10 @@ export function createMenu({
   function showSettings() {
     settingsOpen = true;
     const s = getSettings();
-    const slider = (id, label, val) => `
+    const slider = (id, label, val, min = 0, max = 100) => `
       <label class="set-row">
         <span>${label}</span>
-        <input type="range" min="0" max="100" value="${Math.round(val * 100)}" data-set="${id}">
+        <input type="range" min="${min}" max="${max}" value="${Math.round(val * 100)}" data-set="${id}">
         <b data-out="${id}">${Math.round(val * 100)}%</b>
       </label>`;
     settingsRoot.innerHTML = `
@@ -111,6 +111,15 @@ export function createMenu({
         ${slider("master", "Общая громкость", s.master)}
         ${slider("sfx", "Эффекты", s.sfx)}
         ${slider("amb", "Атмосфера", s.amb)}
+        ${slider("textScale", "Масштаб текста", s.textScale, 90, 130)}
+        <label class="set-row check">
+          <span>Тряска камеры</span>
+          <input type="checkbox" data-set="shake" ${s.shake ? "checked" : ""}>
+        </label>
+        <label class="set-row check">
+          <span>Высокий контраст интерфейса</span>
+          <input type="checkbox" data-set="contrast" ${s.contrast ? "checked" : ""}>
+        </label>
         <label class="set-row check">
           <span>Отладочная панель (F3)</span>
           <input type="checkbox" data-set="debug" ${s.debug ? "checked" : ""}>
@@ -125,7 +134,8 @@ export function createMenu({
       inp.addEventListener("input", () => {
         const cur = { ...getSettings() };
         const key = inp.dataset.set;
-        if (key === "debug") cur.debug = inp.checked;
+        if (["debug", "shake", "contrast"].includes(key))
+          cur[key] = inp.checked;
         else {
           cur[key] = Number(inp.value) / 100;
           settingsRoot.querySelector(`[data-out="${key}"]`).textContent =

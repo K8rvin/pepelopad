@@ -6,6 +6,7 @@
 import { mulberry32 } from "../core/rng.js";
 import { TW, TH, ZH } from "../core/geo.js";
 import { countItem, removeItem } from "./inventory.js";
+import { damageEquipment, equipmentMods } from "./equipment.js";
 import { ZTYPES } from "../data/zombies.js";
 import { solidInteriorAt } from "../world/interiors.js";
 import { moveActor } from "./actors.js";
@@ -82,6 +83,7 @@ export function updateCombat(
   mods = null,
   survivors = [],
   npcs = [],
+  equipment = null,
 ) {
   if (C.dead) {
     C.deadT += dt;
@@ -287,7 +289,14 @@ export function updateCombat(
             const damage =
               ZTYPES[z.type || "walker"].dmg + Math.floor(rng() * 5);
             if (currentIsPlayer) {
-              C.playerHp -= damage;
+              const biteDamage = equipment
+                ? Math.max(
+                    1,
+                    Math.round(damage * equipmentMods(equipment).defense),
+                  )
+                : damage;
+              C.playerHp -= biteDamage;
+              if (equipment) damageEquipment(equipment);
               C.hurtFlash = 1;
               C.shake = 6;
               C.onHurt?.();

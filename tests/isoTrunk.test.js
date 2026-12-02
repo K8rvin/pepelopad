@@ -100,7 +100,7 @@ describe("багажник в сейве v6", () => {
     addItem(tr, "fuel", 5);
     saveGame(st);
     const loaded = loadGameData();
-    expect(loaded.v).toBe(6);
+    expect(loaded.v).toBe(8);
     const fresh = saveState();
     applySave(loaded, fresh);
     const car2 = fresh.city.cars[car.vid];

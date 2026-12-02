@@ -41,7 +41,7 @@ export function createDialogueUI({ root, getContext, onChoice, onAdvance }) {
     const speaker = /^Дэн\s*:/.test(line) ? "dan" : c.npc;
     const character = CHARACTERS.find((n) => n.id === speaker);
     const portrait = portraitSource(speaker);
-    root.innerHTML = `<div class="dlg-main"><div class="who">${c.title || c.npc}</div><div class="dlg-line">${line}</div>${buttons}</div><div class="dlg-portrait">${portrait ? `<img src="${portrait}" alt="${speaker === "dan" ? "Дэн" : character?.name || c.npc}" data-portrait="${speaker}">` : ""}</div>`;
+    root.innerHTML = `<div class="dlg-main"><div class="who">${c.title || c.npc}</div><div class="dlg-line">${line}</div>${buttons}</div><div class="dlg-portrait">${portrait ? `<img src="${portrait}" alt="${speaker === "dan" ? "Дэн" : character?.name || c.title || "Выживший"}" data-portrait="${speaker}">` : ""}</div>`;
     root.style.display = "grid";
     root.querySelectorAll("button[data-di]").forEach((button) => {
       button.addEventListener("click", () =>

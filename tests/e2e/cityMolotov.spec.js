@@ -16,6 +16,7 @@ test("Молотов: крафт, бросок мышью, огонь и сох�
     for (const s of c.survivors) s.weapon = null;
     c.give("fuel", 1);
     c.give("cloth", 1);
+    c.learning.knownRecipes.add("molotov");
   });
   await page.keyboard.press("KeyC");
   await page.locator('button.craft[data-id="molotov"]').click();

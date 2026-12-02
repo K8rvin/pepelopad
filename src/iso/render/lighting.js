@@ -35,6 +35,8 @@ export function renderNight({
   ctx,
   L,
   city,
+  lamps,
+  buildings,
   player,
   inside,
   toX,
@@ -53,7 +55,7 @@ export function renderNight({
   g.fillStyle = "rgba(10,14,24,0.72)";
   g.fillRect(0, 0, L.lightCv.width, L.lightCv.height);
   g.globalCompositeOperation = "destination-out";
-  for (const l of city.lamps) {
+  for (const l of lamps) {
     if (l.dead) continue;
     const p = w2s(l.x, l.y);
     const dx = (toX(p.x) - 144 * zoom) * s,
@@ -167,7 +169,7 @@ export function renderNight({
   wc.fillStyle = "#000";
   wc.fillRect(0, 0, L.warmCv.width, L.warmCv.height);
   wc.globalCompositeOperation = "lighter";
-  for (const l of city.lamps) {
+  for (const l of lamps) {
     if (l.dead) continue;
     const p = w2s(l.x, l.y);
     const dx = (toX(p.x) - 144 * zoom) * s,
@@ -228,7 +230,7 @@ export function renderNight({
 
   // светящиеся окна — после затемнения, их не гасим
   ctx.globalCompositeOperation = "lighter";
-  for (const b of city.buildings) {
+  for (const b of buildings) {
     if (b === inside || b.powerOff) continue;
     // отсев ДО обращения к кэшу: иначе первый ночной кадр печёт фасады
     // всего города синхронно (секунды фриза)

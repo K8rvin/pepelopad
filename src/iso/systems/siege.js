@@ -119,9 +119,10 @@ export function updateSiege(siege, city, dt, story, camps) {
       return { type: "gateBroken" };
     }
   }
-  const alive = city.zombies.some(
-    (z) => !z.dead && z.questGroup === `motel_siege_${siege.wave}`,
-  );
+  const group = `motel_siege_${siege.wave}`;
+  const alive = city.stream
+    ? city.stream.some((z) => !z.dead && z.questGroup === group)
+    : city.zombies.some((z) => !z.dead && z.questGroup === group);
   if (alive) return null;
   if (siege.wave >= 3) {
     siege.active = false;

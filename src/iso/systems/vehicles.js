@@ -29,6 +29,7 @@ import {
 
 export function initVehicles(city) {
   city.cars.forEach((c, i) => {
+    c.uid = c.storyId ? `car:${c.storyId}` : `car:g1:${i}`;
     c.vid = i;
     c.fuel = c.wreck ? 0 : 6 + ((i * 7) % 30);
     c.hp = c.wreck ? 0 : 100;
@@ -58,6 +59,7 @@ export function nearestCar(city, x, y, r = 3, filter = null) {
 
 export function enterCar(state, car, player) {
   state.inCar = car;
+  state.lastCar = car;
   const cc = carCenter(car);
   player.x = cc.x;
   player.y = cc.y;

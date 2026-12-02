@@ -405,6 +405,44 @@
         opacity: 0.4;
         cursor: default;
       }
+      #ui .inventory-tools,
+      #ui .craft-tools {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        flex-wrap: wrap;
+        gap: 8px;
+        margin: 8px 0;
+        color: #c2beb2;
+        font-size: 12px;
+      }
+      #ui .inventory-tools select,
+      #ui .craft-tools input[type="search"] {
+        box-sizing: border-box;
+        border: 1px solid #596248;
+        background: #1b2016;
+        color: #ece5d0;
+        padding: 6px 8px;
+        font: inherit;
+      }
+      #ui .craft-tools input[type="search"] {
+        flex: 1;
+        min-width: 160px;
+      }
+      #ui .craft-tools label {
+        white-space: nowrap;
+      }
+      #ui .craft-reason {
+        display: block;
+        margin-top: 3px;
+        color: #aaa58f;
+        font-size: 11px;
+      }
+      #ui .item-compare {
+        margin-top: 6px;
+        color: #c2beb2;
+        font-size: 12px;
+      }
       /* ── вкладки панели (TAB) ── */
       .tabwrap {
         display: flex;
@@ -1448,6 +1486,134 @@
         border-color: #ffb23e;
         color: #ffb23e;
       }
+      :root {
+        --text-scale: 1;
+      }
+      #ui .panel,
+      #ui .loot-row,
+      #ui .item-buttons button,
+      #ui .inventory-tools,
+      #ui .craft-tools,
+      #ui .item-compare,
+      #menu .menu-panel,
+      #settings .menu-panel {
+        font-size: calc(12px * var(--text-scale));
+      }
+      #ui .hint,
+      #ui .craft-reason,
+      #ui .item-count,
+      #ui .skill-row .ds {
+        font-size: calc(11px * var(--text-scale));
+      }
+      #ui .item-name {
+        font-size: calc(15px * var(--text-scale));
+      }
+      body.high-contrast #ui .panel,
+      body.high-contrast #menu .menu-panel,
+      body.high-contrast #settings .menu-panel,
+      body.high-contrast #objective .objective-panel {
+        background: #000;
+        border-color: #fff;
+        color: #fff;
+      }
+      body.high-contrast #ui .hint,
+      body.high-contrast #ui .dim,
+      body.high-contrast #ui .craft-reason,
+      body.high-contrast #ui .item-compare {
+        color: #fff;
+      }
+      #ui .equipment-grid {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 6px;
+      }
+      #ui .equipment-slot {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 3px;
+        min-width: 0;
+        padding: 7px 4px;
+        color: #ece5d0;
+        background: #1b2016;
+        border: 1px solid #39402e;
+        font: inherit;
+        cursor: pointer;
+      }
+      #ui .equipment-slot:disabled {
+        cursor: default;
+        opacity: 0.55;
+      }
+      #ui .equipment-slot span,
+      #ui .equipment-slot small {
+        color: #aaa58f;
+        font-size: 10px;
+      }
+      #ui .equipment-slot b {
+        overflow: hidden;
+        max-width: 100%;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      @media (max-width: 600px) {
+        #ui .equipment-grid {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+      }
+      #reading {
+        display: none;
+        position: fixed;
+        right: 18px;
+        bottom: 18px;
+        z-index: 44;
+        pointer-events: none;
+      }
+      #reading .reading-panel {
+        width: min(340px, calc(100vw - 36px));
+        box-sizing: border-box;
+        padding: 14px;
+        color: #ece5d0;
+        background: rgba(17, 20, 14, 0.96);
+        border: 1px solid #8b7950;
+        pointer-events: auto;
+      }
+      #reading h3 {
+        margin: 0 0 8px;
+        color: #ffd76a;
+      }
+      #reading .reading-progress {
+        height: 8px;
+        margin: 10px 0;
+        background: #262c1e;
+        border: 1px solid #596248;
+      }
+      #reading .reading-progress i {
+        display: block;
+        height: 100%;
+        background: #c96a35;
+      }
+      #reading .reading-status {
+        color: #c2beb2;
+        line-height: 1.5;
+      }
+      #reading .reading-actions {
+        display: flex;
+        gap: 8px;
+        margin-top: 10px;
+      }
+      #reading button {
+        padding: 6px 10px;
+        color: #ece5d0;
+        background: #39402e;
+        border: 1px solid #697553;
+        font: inherit;
+        cursor: pointer;
+      }
+      body.high-contrast #reading .reading-panel {
+        color: #fff;
+        background: #000;
+        border-color: #fff;
+      }
     </style>
   </head>
   <body>
@@ -1464,6 +1630,7 @@
     <div id="ui"></div>
     <div id="dlg"></div>
     <div id="reader"></div>
+    <div id="reading"></div>
     <div id="levelup"></div>
     <div id="bigmap"></div>
     <div id="death"></div>

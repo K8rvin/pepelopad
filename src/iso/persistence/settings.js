@@ -6,6 +6,9 @@ export const DEFAULT_SETTINGS = {
   master: 0.7,
   sfx: 0.9,
   amb: 0.5,
+  textScale: 1,
+  shake: true,
+  contrast: false,
   debug: false,
 };
 
@@ -17,6 +20,11 @@ export function mergeSettings(raw) {
       const v = Number(raw[k]);
       if (Number.isFinite(v)) s[k] = Math.min(1, Math.max(0, v));
     }
+    const textScale = Number(raw.textScale);
+    if (Number.isFinite(textScale))
+      s.textScale = Math.min(1.3, Math.max(0.9, textScale));
+    s.shake = raw.shake === undefined ? true : !!raw.shake;
+    s.contrast = !!raw.contrast;
     s.debug = !!raw.debug;
   }
   return s;

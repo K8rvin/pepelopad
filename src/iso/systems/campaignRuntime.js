@@ -267,6 +267,8 @@ export function createCampaignRuntime(state, callbacks = {}) {
   }
 
   function talk(npcId) {
+    if (npcId.startsWith("encounter:"))
+      return callbacks.encounterTalk?.(npcId) || false;
     const conversation = selectDialogue(npcId, context());
     if (!conversation) return false;
     openDialogue(dialogue, conversation);
@@ -277,6 +279,10 @@ export function createCampaignRuntime(state, callbacks = {}) {
 
   function choose(choice) {
     if (!dialogue.conversation || !choice) return;
+    if (dialogue.conversation.encounter) {
+      callbacks.encounterChoice?.(choice);
+      return;
+    }
     const id = dialogue.conversation.id;
     story.seen[id] = true;
     closeDialogue(dialogue);

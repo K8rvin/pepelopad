@@ -14,6 +14,8 @@ import { buildBuildingGrid } from "./interiors.js";
 import { ZTYPES, GEN_RUNNER_CHANCE } from "../data/zombies.js";
 import { addStoryLocations, addStoryVehicle } from "./storyLocations.js";
 import { buildSolidIndex, solidRectAt, CAR_LEN, CAR_WID } from "./solids.js";
+import { createEntityStream } from "./entityStream.js";
+import { createZombieState } from "./zombieFactory.js";
 
 // коллизии/габариты живут в world/solids.js (этап 94); ре-экспорт сохраняет
 // совместимость существующих импортов из cityGen по всему дереву
@@ -63,7 +65,7 @@ const ARCH_HOUSE_V = { w: 8, h: 11, floors: 1, style: "brick" };
 const ARCH_KIOSK = { w: 6, h: 5, floors: 1, style: "kiosk" };
 const CAR_COLORS = ["#7a3a2a", "#4a5560", "#9a9283", "#5a5e46"];
 
-export function createCity(seed = 11, nb = 19) {
+export function createCity(seed = 11, nb = 19, options = {}) {
   const SIZE = nb * PITCH + ROAD + SW * 2;
   const ground = new Uint8Array(SIZE * SIZE);
   const gflag = new Uint8Array(SIZE * SIZE); // 1=осевая вдоль Y, 2=вдоль X
@@ -393,6 +395,7 @@ export function createCity(seed = 11, nb = 19) {
   for (const b of city.buildings)
     for (let y = b.y; y < b.y + b.h; y++)
       for (let x = b.x; x < b.x + b.w; x++) ground[y * SIZE + x] = T_FLOOR;
+  if (options.stream) city.stream = createEntityStream(city, createZombieState);
   return city;
 }
 

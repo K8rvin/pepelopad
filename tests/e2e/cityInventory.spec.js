@@ -109,3 +109,54 @@ test("рюкзак: адаптивная сетка без горизонтал�
   await expectNoHorizontalOverflow(page);
   expect(errors).toEqual([]);
 });
+
+test("рюкзак и крафт: сортировка, разделение стака, поиск и фильтр", async ({
+  page,
+}) => {
+  const errors = [];
+  page.on("pageerror", (error) => errors.push(error.stack));
+  await prepareInventory(page);
+  await page.locator("#invSort").selectOption("name");
+  expect(
+    await page
+      .locator(".slot[data-slot]")
+      .evaluateAll((slots) => slots.map((slot) => Number(slot.dataset.slot))),
+  ).toEqual([7, 8, 9]);
+
+  await page.locator('.slot[data-slot="7"]').click();
+  await page.locator('button[data-act="split"]').click();
+  expect(
+    await page.evaluate(() =>
+      window.__city.inv.slots
+        .filter((slot) => slot?.id === "medkit")
+        .map((slot) => slot.n),
+    ),
+  ).toEqual([1, 1]);
+
+  await page.keyboard.press("Escape");
+  await page.evaluate(() => {
+    window.__city.give("wood", 2);
+    window.__city.give("scrap", 1);
+  });
+  await page.keyboard.press("KeyC");
+  await page.locator("#craftSearch").fill("дерево");
+  await expect(page.locator("#ui .loot-row")).not.toHaveCount(0);
+  await expect(page.locator("#ui .loot-list")).not.toContainText("Аптечка");
+  await page.locator("#craftSearch").fill("стрел");
+  await expect(page.locator("#ui .loot-row")).toHaveCount(1);
+  await page.locator("#craftAvailable").check();
+  await expect(page.locator("#ui .loot-row")).toHaveCount(1);
+  await page.locator('button.craft[data-id="arrows"]').click();
+  expect(
+    await page.evaluate(() => ({
+      arrows: window.__city.inv.slots.find((slot) => slot?.id === "arrow")?.n,
+      wood: window.__city.inv.slots.some((slot) => slot?.id === "wood"),
+      scrap: window.__city.inv.slots.some((slot) => slot?.id === "scrap"),
+    })),
+  ).toEqual({ arrows: 6, wood: false, scrap: false });
+  await expect(page.locator("#craftAvailable")).toBeChecked();
+  await expect(page.locator("#ui .loot-list")).toContainText(
+    "Ничего не найдено",
+  );
+  expect(errors).toEqual([]);
+});

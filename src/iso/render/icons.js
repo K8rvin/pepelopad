@@ -274,6 +274,77 @@ const DRAW = {
   },
 };
 
+for (const [id, slot] of Object.entries({
+  cap: "head",
+  jacket: "outer",
+  hoodie: "body",
+  pants: "legs",
+  gloves: "gloves",
+  boots: "feet",
+  watch: "accessory",
+  backpack: "backpack",
+}))
+  DRAW[id] = ({ px }) => {
+    const color = slot === "accessory" ? C.metalLight : C.cloth;
+    if (slot === "head") {
+      px(3, 6, 9, 5, C.outline);
+      px(4, 5, 7, 5, color);
+      px(8, 10, 7, 2, C.clothDark);
+    } else if (slot === "feet") {
+      px(2, 5, 5, 8, C.outline);
+      px(9, 5, 5, 8, C.outline);
+      px(3, 5, 3, 6, color);
+      px(10, 5, 3, 6, color);
+      px(2, 11, 6, 3, C.clothDark);
+      px(9, 11, 6, 3, C.clothDark);
+    } else if (slot === "gloves") {
+      px(3, 4, 4, 9, C.outline);
+      px(9, 4, 4, 9, C.outline);
+      px(4, 6, 3, 7, color);
+      px(9, 6, 3, 7, color);
+    } else if (slot === "accessory") {
+      px(6, 2, 4, 12, C.outline);
+      px(4, 5, 8, 6, C.outline);
+      px(5, 6, 6, 4, color);
+      px(7, 7, 2, 2, C.metalDark);
+    } else if (slot === "backpack") {
+      px(3, 4, 10, 10, C.outline);
+      px(4, 5, 8, 8, color);
+      px(5, 2, 6, 3, C.clothDark);
+      px(5, 9, 6, 4, C.clothLight);
+    } else {
+      px(3, 3, 10, 11, C.outline);
+      px(4, 4, 8, 9, color);
+      px(7, 4, 2, 9, C.clothDark);
+      if (slot === "legs") px(4, 9, 8, 2, C.outline);
+    }
+  };
+
+for (const id of [
+  "book_archery",
+  "book_melee",
+  "book_crafting",
+  "book_medicine",
+  "book_survival",
+  "book_scavenging",
+  "book_athletics",
+  "book_driving",
+  "journal_molotov",
+  "journal_bandage",
+  "journal_torch",
+  "journal_bat",
+  "journal_meal",
+])
+  DRAW[id] = ({ px }) => {
+    const journal = id.startsWith("journal");
+    px(3, 2, 10, 12, C.outline);
+    px(4, 3, 8, 10, journal ? C.red : C.clothDark);
+    px(5, 3, 1, 10, C.clothLight);
+    px(7, 5, 4, 1, C.white);
+    px(7, 7, 3, 1, C.label);
+    px(7, 9, 4, 1, C.label);
+  };
+
 let cache = null;
 
 export function itemIcons() {

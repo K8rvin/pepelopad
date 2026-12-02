@@ -56,11 +56,54 @@ function gain(st, amount, base, kind, id, events) {
 }
 
 // вернуть список повышений [{kind: 'skill'|'attr', id, level}] для тостов
-export function gainXp(S, id, amount) {
+export function gainXp(S, id, amount, learning = null) {
   const events = [];
   const def = SKILLS[id];
   if (!def || !(amount > 0)) return events;
-  gain(S.skills[id], amount, SKILL_XP_BASE, "skill", id, events);
+
+  let skillAmount = amount;
+  const boost = learning?.boosts?.[id];
+  const level = S.skills[id].level;
+  if (
+    boost &&
+    level < MAX_LEVEL &&
+    level >= boost.minLevel &&
+    level <= boost.maxLevel &&
+    boost.xpBudget > 0 &&
+    boost.multiplier > 1
+  ) {
+    let remaining = amount;
+    let budget = boost.xpBudget;
+    let simulatedLevel = level;
+    let simulatedXp = S.skills[id].xp;
+    skillAmount = 0;
+    while (
+      remaining > 1e-9 &&
+      budget > 1e-9 &&
+      simulatedLevel < MAX_LEVEL &&
+      simulatedLevel <= boost.maxLevel
+    ) {
+      const required = xpToNext(simulatedLevel, SKILL_XP_BASE);
+      const used = Math.min(
+        remaining,
+        budget,
+        (required - simulatedXp) / boost.multiplier,
+      );
+      skillAmount += used * boost.multiplier;
+      simulatedXp += used * boost.multiplier;
+      remaining -= used;
+      budget -= used;
+      if (simulatedXp + 1e-9 >= required) {
+        simulatedXp -= required;
+        simulatedLevel++;
+      } else break;
+    }
+    skillAmount += remaining;
+    boost.xpBudget = Math.max(0, budget);
+    if (boost.xpBudget <= 1e-9) delete learning.boosts[id];
+  }
+
+  gain(S.skills[id], skillAmount, SKILL_XP_BASE, "skill", id, events);
   for (const a of def.attrs)
     gain(S.attrs[a], amount * ATTR_SHARE, ATTR_XP_BASE, "attr", a, events);
   return events;

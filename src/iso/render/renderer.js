@@ -37,6 +37,28 @@ import { campDef } from "../systems/camps.js";
 import { containerHasLoot } from "../systems/loot.js";
 import { FLIGHT_H } from "../systems/combat.js";
 import { noiseProfile } from "../systems/stealth.js";
+import { queryBuildings, queryObjects } from "../world/staticIndex.js";
+import { drawEquipment } from "./equipment.js";
+
+const RENDER_STATIC_TYPES = [
+  "trees",
+  "containers",
+  "tires",
+  "barrels",
+  "bushes",
+  "stumps",
+  "branches",
+  "busStops",
+  "mailboxes",
+  "shoppingCarts",
+  "roadSigns",
+  "electricCabinets",
+  "barriers",
+  "trashPiles",
+  "billboards",
+  "lamps",
+  "benches",
+];
 
 export function createRenderer() {
   return {
@@ -620,6 +642,7 @@ function collectActors({
   depthActors,
   zombies,
   player,
+  equipment,
   R,
   inCar,
   combat,
@@ -670,6 +693,8 @@ function collectActors({
       2,
       () => {
         drawActor(ctx, player, SPR, toX, toY, zoom, true, combat, aim, R.gait);
+        const p = w2s(player.x, player.y);
+        R.drawCalls += drawEquipment(ctx, equipment, toX(p.x), toY(p.y), zoom);
         R.drawCalls += drawStealthNoise(ctx, player, toX, toY, zoom);
       },
       player.x + player.y,
@@ -747,6 +772,7 @@ function collectGroundProps({
   ctx,
   SPR,
   city,
+  staticView,
   vis,
   push,
   R,
@@ -759,7 +785,7 @@ function collectGroundProps({
   toY,
   zoom,
 }) {
-  for (const cn of city.containers) {
+  for (const cn of staticView.containers) {
     if (cn.dead || !vis(cn.x, cn.y, 40, 35)) continue;
     push(actorDepth(city, cn), 1, () => {
       const p = w2s(cn.x, cn.y);
@@ -819,7 +845,7 @@ function collectGroundProps({
         c.x + c.y,
       );
     }
-  for (const t of city.tires) {
+  for (const t of staticView.tires) {
     if (t.dead || !vis(t.x, t.y, 32, 25)) continue;
     push(actorDepth(city, t), 1, () => {
       const p = w2s(t.x, t.y);
@@ -839,7 +865,7 @@ function collectGroundProps({
       R.drawCalls++;
     });
   }
-  for (const br of city.barrels) {
+  for (const br of staticView.barrels) {
     if (br.dead || !vis(br.x, br.y, 20, 22)) continue;
     push(actorDepth(city, br), 1, () => {
       const p = w2s(br.x, br.y);
@@ -896,6 +922,7 @@ function collectStreetProps({
   ctx,
   SPR,
   city,
+  staticView,
   player,
   vis,
   push,
@@ -906,7 +933,7 @@ function collectStreetProps({
   zoom,
 }) {
   const streetEntries = [];
-  for (const t of city.trees) {
+  for (const t of staticView.trees) {
     if (!vis(t.x, t.y, 70, 120)) continue;
     const p = w2s(t.x, t.y);
     const key = t.dead
@@ -953,9 +980,9 @@ function collectStreetProps({
     });
   }
   for (const [plants, sprite, h] of [
-    [city.bushes || [], "bush_dusty", 58],
-    [city.stumps || [], "stump_old", 44],
-    [city.branches || [], "branch_fallen", 28],
+    [staticView.bushes, "bush_dusty", 58],
+    [staticView.stumps, "stump_old", 44],
+    [staticView.branches, "branch_fallen", 28],
   ])
     for (const plant of plants) {
       const img = SPRTEX[sprite];
@@ -983,7 +1010,7 @@ function collectStreetProps({
         },
       });
     }
-  for (const stop of city.busStops || []) {
+  for (const stop of staticView.busStops) {
     const img = SPRTEX.street_bus_stop;
     if (!img || !vis(stop.x, stop.y, 100, 100)) continue;
     const p = w2s(stop.x, stop.y);
@@ -994,7 +1021,7 @@ function collectStreetProps({
       R.drawCalls++;
     });
   }
-  for (const box of city.mailboxes || []) {
+  for (const box of staticView.mailboxes) {
     const img = SPRTEX.street_mailbox;
     if (box.dead || !img || !vis(box.x, box.y, 35, 65)) continue;
     const p = w2s(box.x, box.y);
@@ -1005,7 +1032,7 @@ function collectStreetProps({
       R.drawCalls++;
     });
   }
-  for (const cart of city.shoppingCarts || []) {
+  for (const cart of staticView.shoppingCarts) {
     const img = SPRTEX.street_shopping_cart;
     if (cart.dead || !img || !vis(cart.x, cart.y, 45, 55)) continue;
     const p = w2s(cart.x, cart.y);
@@ -1016,7 +1043,7 @@ function collectStreetProps({
       R.drawCalls++;
     });
   }
-  for (const sign of city.roadSigns || []) {
+  for (const sign of staticView.roadSigns) {
     const img = SPRTEX.street_road_sign;
     if (sign.dead || !img || !vis(sign.x, sign.y, 35, 70)) continue;
     const p = w2s(sign.x, sign.y);
@@ -1027,7 +1054,7 @@ function collectStreetProps({
       R.drawCalls++;
     });
   }
-  for (const cabinet of city.electricCabinets || []) {
+  for (const cabinet of staticView.electricCabinets) {
     const img = SPRTEX.street_electric_cabinet;
     if (cabinet.dead || !img || !vis(cabinet.x, cabinet.y, 45, 65)) continue;
     const p = w2s(cabinet.x, cabinet.y);
@@ -1038,7 +1065,7 @@ function collectStreetProps({
       R.drawCalls++;
     });
   }
-  for (const barrier of city.barriers || []) {
+  for (const barrier of staticView.barriers) {
     const img = SPRTEX.street_barrier;
     if (!img || !vis(barrier.x, barrier.y, 50, 45)) continue;
     const p = w2s(barrier.x, barrier.y);
@@ -1049,7 +1076,7 @@ function collectStreetProps({
       R.drawCalls++;
     });
   }
-  for (const pile of city.trashPiles || []) {
+  for (const pile of staticView.trashPiles) {
     const img = SPRTEX.street_trash_pile;
     if (pile.dead || !img || !vis(pile.x, pile.y, 45, 40)) continue;
     const p = w2s(pile.x, pile.y);
@@ -1060,7 +1087,7 @@ function collectStreetProps({
       R.drawCalls++;
     });
   }
-  for (const board of city.billboards || []) {
+  for (const board of staticView.billboards) {
     const key = ["billboard_empty", "billboard_poster", "billboard_torn"][
       board.v
     ];
@@ -1074,7 +1101,7 @@ function collectStreetProps({
       R.drawCalls++;
     });
   }
-  for (const l of city.lamps) {
+  for (const l of staticView.lamps) {
     if (l.dead || !vis(l.x, l.y, 30, 110)) continue;
     const baseDepth = l.x + l.y;
     const depth = actorInFrontOfBuilding(
@@ -1102,7 +1129,7 @@ function collectStreetProps({
       R.drawCalls++;
     });
   }
-  for (const bch of city.benches) {
+  for (const bch of staticView.benches) {
     if (bch.dead || !vis(bch.x, bch.y, 45, 30)) continue;
     const p = w2s(bch.x, bch.y);
     const img = SPRTEX.bench;
@@ -1148,6 +1175,7 @@ function collectStreetProps({
 function collectBuildings({
   ctx,
   city,
+  buildings,
   player,
   inside,
   vis,
@@ -1159,7 +1187,7 @@ function collectBuildings({
   toY,
   zoom,
 }) {
-  for (const b of city.buildings) {
+  for (const b of buildings) {
     if (
       !vis(
         b.x + b.w / 2,
@@ -1224,6 +1252,7 @@ export function renderWorld({
   R,
   city,
   player,
+  equipment,
   zombies,
   groundSet,
   SPR,
@@ -1261,6 +1290,7 @@ export function renderWorld({
   highlight,
   car,
   showSolids,
+  shakeEnabled,
 }) {
   R.drawCalls = 0;
   const renderStart = performance.now();
@@ -1269,7 +1299,7 @@ export function renderWorld({
     Math.hypot(cam.x - R.lastCamX, cam.y - R.lastCamY) > CH * 2;
   R.lastCamX = cam.x;
   R.lastCamY = cam.y;
-  const shake = combat ? combat.shake : 0;
+  const shake = combat && shakeEnabled ? combat.shake : 0;
   const camS = w2s(cam.x, cam.y);
   if (shake > 0) {
     camS.x += Math.sin(now * 47) * shake;
@@ -1310,6 +1340,24 @@ export function renderWorld({
       dx + hw > -60 && dx - hw < W + 60 && dy + hh > -60 && dy - hh < H + 60
     );
   };
+  const viewCellX = Math.floor(cam.x / 8);
+  const viewCellY = Math.floor(cam.y / 8);
+  const viewKey = `${viewCellX},${viewCellY},${zoom},${W},${H}`;
+  if (R.staticViewKey !== viewKey) {
+    const viewRadius = Math.max(W / (32 * zoom), H / (16 * zoom)) / 2 + 56;
+    const viewBounds = {
+      x0: cam.x - viewRadius,
+      y0: cam.y - viewRadius,
+      x1: cam.x + viewRadius,
+      y1: cam.y + viewRadius,
+    };
+    const staticView = { buildings: queryBuildings(city, viewBounds) };
+    for (const type of RENDER_STATIC_TYPES)
+      staticView[type] = queryObjects(city, type, viewBounds);
+    R.staticViewKey = viewKey;
+    R.staticView = staticView;
+  }
+  const staticView = R.staticView;
   if (combat)
     for (const fire of combat.fires) {
       if ((fire.floor || 0) !== (player.floor || 0)) continue;
@@ -1337,6 +1385,7 @@ export function renderWorld({
   collectBuildings({
     ctx,
     city,
+    buildings: staticView.buildings,
     player,
     inside,
     vis,
@@ -1352,6 +1401,7 @@ export function renderWorld({
     ctx,
     SPR,
     city,
+    staticView,
     player,
     vis,
     push,
@@ -1365,6 +1415,7 @@ export function renderWorld({
     ctx,
     SPR,
     city,
+    staticView,
     vis,
     push,
     R,
@@ -1387,6 +1438,7 @@ export function renderWorld({
     depthActors,
     zombies,
     player,
+    equipment,
     R,
     inCar,
     combat,
@@ -1429,6 +1481,7 @@ export function renderWorld({
     SPR,
     R,
     city,
+    staticView,
     vis,
     push,
     combat,
@@ -1486,6 +1539,7 @@ function drawDepthItems({
   SPR,
   R,
   city,
+  staticView,
   vis,
   push,
   combat,
@@ -1615,6 +1669,8 @@ function drawDepthItems({
       ctx,
       L,
       city,
+      lamps: staticView.lamps,
+      buildings: staticView.buildings,
       player,
       inside,
       toX,
@@ -3422,7 +3478,10 @@ function drawCampNpc(ctx, c, def, player, toX, toY, zoom) {
 }
 
 export function playerInside(city, player) {
-  for (const b of city.buildings)
+  const buildings = city.buildingGrid?.get(
+    `${Math.floor(player.x / 16)},${Math.floor(player.y / 16)}`,
+  );
+  for (const b of buildings || [])
     if (
       player.x > b.x + 0.2 &&
       player.x < b.x + b.w - 0.2 &&

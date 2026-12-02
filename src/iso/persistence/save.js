@@ -3,9 +3,15 @@ import { createStats } from "../systems/stats.js";
 import { createQuests } from "../systems/quests.js";
 import { syncBaseBuilding } from "../systems/base.js";
 import { PITCH, GEN_VERSION } from "../world/cityGen.js";
+import { LEGACY_RECIPE_IDS } from "../data/recipes.js";
+import { ITEMS } from "../data/items.js";
+import { createEquipment } from "../systems/equipment.js";
+import { serializeLearning, restoreLearning } from "../systems/learning.js";
 
-const SKEY = "pepelopad_city_v6";
+const SKEY = "pepelopad_city_v8";
 const OLD_KEYS = [
+  "pepelopad_city_v7",
+  "pepelopad_city_v6",
   "pepelopad_city_v5",
   "pepelopad_city_v4",
   "pepelopad_city_v3",
@@ -22,6 +28,8 @@ export function saveGame({
   loot,
   quests,
   skills,
+  equipment,
+  learning,
   camps,
   base,
   story,
@@ -29,9 +37,12 @@ export function saveGame({
   interactions,
   survivors,
   siege,
+  map,
+  veh,
+  encounters,
 }) {
   const data = {
-    v: 6,
+    v: 8,
     savedAt: Date.now(),
     genVersion: GEN_VERSION,
     seed: city.seed,
@@ -59,20 +70,37 @@ export function saveGame({
       wear: player.wear || { bat: 100, knife: 100, pistol: 100 },
     },
     inv: inv.slots,
+    instanceSeq: inv.nextInstanceId || 1,
+    equipment: equipment
+      ? {
+          slots: Object.fromEntries(
+            Object.entries(equipment.slots).map(([slot, item]) => [
+              slot,
+              item ? { ...item } : null,
+            ]),
+          ),
+        }
+      : null,
+    reading: learning ? serializeLearning(learning) : null,
     opened: [...loot.opened.entries()],
-    zombies: city.zombies.map((z) => ({
-      x: z.x,
-      y: z.y,
-      hp: z.hp,
-      dead: !!z.dead,
-      type: z.type || "walker",
-      level: z.floor || 0,
-      questGroup: z.questGroup || null,
-      siege: !!z.siege,
-    })),
-    cars: city.cars.map((c) => ({
+    zombies: city.stream
+      ? city.stream.captureDelta()
+      : city.zombies.map((z, i) => ({
+          id: z.uid || `z:g1:${i}`,
+          x: z.x,
+          y: z.y,
+          hp: z.hp,
+          dead: !!z.dead,
+          type: z.type || "walker",
+          level: z.floor || 0,
+          questGroup: z.questGroup || null,
+          siege: !!z.siege,
+        })),
+    cars: city.cars.map((c, i) => ({
+      id: c.uid || `car:g1:${i}`,
       fuel: c.fuel,
       hp: c.hp,
+      wreck: !!c.wreck,
       heading: c.heading,
       x: c.x,
       y: c.y,
@@ -128,6 +156,9 @@ export function saveGame({
     survivors: survivors
       ? survivors.map((s) => ({
           id: s.id,
+          name: s.name,
+          sprite: s.sprite,
+          encounterId: s.encounterId || null,
           x: s.x,
           y: s.y,
           level: s.floor || 0,
@@ -148,6 +179,9 @@ export function saveGame({
           attempts: siege.attempts || 0,
         }
       : null,
+    map: map?.getState() || null,
+    lastCarId: veh?.lastCar?.uid || null,
+    encounters: encounters?.serialize() || null,
     wrecked: {
       lamps: city.lamps.map((l, i) => (l.dead ? i : -1)).filter((i) => i >= 0),
       fences: city.fences
@@ -165,6 +199,19 @@ export function saveGame({
       tires: city.tires.map((t, i) => (t.dead ? i : -1)).filter((i) => i >= 0),
     },
   };
+  const instanceCollections = [
+    data.inv,
+    ...data.opened.map(([, slots]) => slots),
+    ...data.cars.map((car) => car.trunk || []),
+  ];
+  if (data.base) instanceCollections.push(data.base.storage.slots);
+  if (data.story) instanceCollections.push(data.story.home.storage);
+  for (const slots of instanceCollections)
+    for (const item of slots.filter(Boolean)) {
+      const match = /^gear:(\d+)$/.exec(item.instanceId || "");
+      if (match)
+        data.instanceSeq = Math.max(data.instanceSeq, Number(match[1]) + 1);
+    }
   localStorage.setItem(SKEY, JSON.stringify(data));
   return data;
 }
@@ -200,7 +247,33 @@ function migrate(data) {
     data.survivors = null;
     data.siege = null;
   }
+  if (data.v === 6) {
+    data.v = 7;
+    for (const [index, zombie] of (data.zombies || []).entries())
+      zombie.id ||= `z:g1:${index}`;
+    for (const [index, car] of (data.cars || []).entries())
+      car.id ||= `car:g1:${index}`;
+  }
+  if (data.v === 7) {
+    data.v = 8;
+    data.instanceSeq ||= 1;
+    data.equipment ||= { slots: {} };
+    data.reading ||= {
+      pages: {},
+      boosts: {},
+      knownRecipes: [...LEGACY_RECIPE_IDS],
+    };
+  }
   return data;
+}
+
+export function normalizeSaveData(data) {
+  try {
+    const migrated = migrate(data);
+    return migrated.v === 8 ? migrated : null;
+  } catch {
+    return null;
+  }
 }
 
 export function loadGameData() {
@@ -212,8 +285,8 @@ export function loadGameData() {
     }
   if (!raw) return null;
   try {
-    const data = migrate(JSON.parse(raw));
-    return data.v === 6 ? data : null;
+    const data = normalizeSaveData(JSON.parse(raw));
+    return data;
   } catch {
     return null;
   }
@@ -242,6 +315,8 @@ export function applySave(
     loot,
     quests,
     skills,
+    equipment,
+    learning,
     camps,
     base,
     story,
@@ -249,6 +324,8 @@ export function applySave(
     interactions,
     survivors,
     siege,
+    map,
+    veh,
   },
 ) {
   // мировые дельты привязаны к индексам генерации: при несовпадении версии
@@ -277,6 +354,7 @@ export function applySave(
   player.wear = data.player.wear || { bat: 100, knife: 100, pistol: 100 };
   inv.slots = data.inv;
   inv.size = data.inv.length;
+  inv.nextInstanceId = data.instanceSeq || 1;
   loot.opened = worldOk ? new Map(data.opened) : new Map();
   if (quests && data.quests) {
     if (data.quests.states) Object.assign(quests, createQuests(data.quests));
@@ -287,6 +365,33 @@ export function applySave(
     }
   }
   if (skills) restoreSkills(skills, data.skills);
+  if (equipment && data.equipment) {
+    const restored = createEquipment();
+    for (const slot of Object.keys(restored.slots)) {
+      const item = data.equipment.slots?.[slot];
+      if (!item || ITEMS[item.id]?.equipment?.slot !== slot) continue;
+      restored.slots[slot] = {
+        id: item.id,
+        n: 1,
+        instanceId: String(item.instanceId || `gear:loaded:${slot}`),
+        condition: Math.max(
+          0,
+          Math.min(100, Number(item.condition ?? 100) || 0),
+        ),
+      };
+    }
+    equipment.slots = restored.slots;
+    let sequence = inv.nextInstanceId || 1;
+    for (const item of [
+      ...inv.slots.filter(Boolean),
+      ...Object.values(restored.slots).filter(Boolean),
+    ]) {
+      const match = /^gear:(\d+)$/.exec(item.instanceId || "");
+      if (match) sequence = Math.max(sequence, Number(match[1]) + 1);
+    }
+    inv.nextInstanceId = sequence;
+  }
+  if (learning) restoreLearning(learning, data.reading);
   if (base && data.base) {
     Object.assign(base, data.base);
     base.storage = {
@@ -331,7 +436,19 @@ export function applySave(
     }
   if (survivors && data.survivors)
     for (const saved of data.survivors) {
-      const survivor = survivors.find((s) => s.id === saved.id);
+      let survivor = survivors.find((s) => s.id === saved.id);
+      if (!survivor && saved.encounterId) {
+        survivor = {
+          id: saved.id,
+          name: saved.name || "Выживший",
+          sprite: saved.sprite || "survivor",
+          encounterId: saved.encounterId,
+          r: 0.32,
+          maxHp: 60,
+          moving: false,
+        };
+        survivors.push(survivor);
+      }
       if (!survivor) continue;
       survivor.x = saved.x;
       survivor.y = saved.y;
@@ -352,27 +469,39 @@ export function applySave(
     siege.attempts = data.siege.attempts || 0;
     siege.gate = null;
   }
+  if (map && worldOk) map.restoreState(data.map);
+  if (veh) {
+    veh.lastCar = worldOk
+      ? city.cars.find((car) => car.uid === data.lastCarId) || null
+      : null;
+  }
   if (worldOk) {
-    for (const [i, saved] of (data.zombies || []).entries()) {
-      const zombie = city.zombies[i];
-      if (!zombie) continue;
-      zombie.x = saved.x;
-      zombie.y = saved.y;
-      zombie.hp = saved.hp;
-      zombie.dead = saved.dead;
-      zombie.type = saved.type || "walker";
-      zombie.floor = saved.level || 0;
-      zombie.questGroup = saved.questGroup || null;
-      zombie.siege = !!saved.siege;
-      zombie.tx = saved.x;
-      zombie.ty = saved.y;
-    }
+    if (city.stream) city.stream.restore(data.zombies || []);
+    else
+      for (const [i, saved] of (data.zombies || []).entries()) {
+        const zombie = city.zombies[i];
+        if (!zombie) continue;
+        zombie.uid = saved.id || `z:g1:${i}`;
+        zombie.x = saved.x;
+        zombie.y = saved.y;
+        zombie.hp = saved.hp;
+        zombie.dead = saved.dead;
+        zombie.type = saved.type || "walker";
+        zombie.floor = saved.level || 0;
+        zombie.questGroup = saved.questGroup || null;
+        zombie.siege = !!saved.siege;
+        zombie.tx = saved.x;
+        zombie.ty = saved.y;
+      }
     if (data.cars)
       data.cars.forEach((saved, i) => {
-        const car = city.cars[i];
+        const car =
+          city.cars.find((item) => item.uid === saved.id) || city.cars[i];
         if (!car) return;
+        car.uid = saved.id || car.uid || `car:g1:${i}`;
         car.fuel = saved.fuel;
         car.hp = saved.hp;
+        car.wreck = !!saved.wreck;
         car.heading = saved.heading;
         car.x = saved.x;
         car.y = saved.y;

@@ -5,6 +5,7 @@ import {
   applySave,
   hasSave,
   deleteSave,
+  normalizeSaveData,
 } from "../src/iso/persistence/save.js";
 import { createSurvival } from "../src/iso/systems/survival.js";
 import { createInventory, addItem } from "../src/iso/systems/inventory.js";
@@ -17,6 +18,9 @@ import {
   PITCH,
   GEN_VERSION,
 } from "../src/iso/world/cityGen.js";
+import { createEquipment, equip } from "../src/iso/systems/equipment.js";
+import { createLearning } from "../src/iso/systems/learning.js";
+import { LEGACY_RECIPE_IDS } from "../src/iso/data/recipes.js";
 
 // localStorage-мок (node-окружение vitest), как в isoSkills.test.js
 function mockStorage() {
@@ -78,11 +82,13 @@ function worldStub(city) {
   };
 }
 
-// валидное тело v6 (как пишет saveGame), версия переопределяется в тестах;
-// ключ v6 убираем, чтобы loadGameData читал именно подложенный старый сейв
-function v6body() {
+// валидное тело текущей схемы (как пишет saveGame), версия переопределяется в тестах;
+// старые и текущий ключи убираем, чтобы loadGameData читал именно подложенный старый сейв
+function saveBody() {
   const data = saveGame(worldStub(emptyCity()));
   localStorage.removeItem("pepelopad_city_v6");
+  localStorage.removeItem("pepelopad_city_v7");
+  localStorage.removeItem("pepelopad_city_v8");
   return data;
 }
 
@@ -90,14 +96,14 @@ beforeEach(() => mockStorage());
 
 describe("миграции старых версий", () => {
   it("v1 → v6: квесты и навыки сбрасываются, мир и позиция обнуляются", () => {
-    const body = v6body();
+    const body = saveBody();
     body.v = 1;
     body.quests = { i: 3, prog: {}, done: ["a"] };
     body.skills = { skills: {}, attrs: {} };
     body.zombies = [{ x: 1, y: 2, hp: 3, dead: false }];
     localStorage.setItem("pepelopad_city_v1", JSON.stringify(body));
     const data = loadGameData();
-    expect(data.v).toBe(6);
+    expect(data.v).toBe(8);
     expect(data.quests).toBeNull();
     expect(data.skills).toBeNull();
     // v3 → v4 сбрасывает мировые дельты и teleport к спавну
@@ -117,14 +123,14 @@ describe("миграции старых версий", () => {
   });
 
   it("v3 → v6: мировые дельты сбрасываются, позиция у спавна", () => {
-    const body = v6body();
+    const body = saveBody();
     body.v = 3;
     body.player = { x: 99, y: 99, level: 2 };
     body.zombies = [{ x: 1, y: 2, hp: 3, dead: false }];
     body.cars = [{ fuel: 10, hp: 50, heading: 0, x: 1, y: 2, trunk: null }];
     localStorage.setItem("pepelopad_city_v3", JSON.stringify(body));
     const data = loadGameData();
-    expect(data.v).toBe(6);
+    expect(data.v).toBe(8);
     expect(data.player.x).toBeCloseTo(PITCH + 42, 6);
     expect(data.player.y).toBeCloseTo(PITCH + 42, 6);
     expect(data.zombies).toEqual([]);
@@ -132,7 +138,7 @@ describe("миграции старых версий", () => {
   });
 
   it("v4 → v6: opened фильтруется от int-контейнеров, мир сохраняется", () => {
-    const body = v6body();
+    const body = saveBody();
     body.v = 4;
     body.opened = [
       ["int_5", [{ id: "can", n: 1 }]],
@@ -142,7 +148,7 @@ describe("миграции старых версий", () => {
     body.zombies = [{ x: 1, y: 2, hp: 3, dead: false }];
     localStorage.setItem("pepelopad_city_v4", JSON.stringify(body));
     const data = loadGameData();
-    expect(data.v).toBe(6);
+    expect(data.v).toBe(8);
     expect(data.opened).toEqual([
       [3, [{ id: "scrap", n: 2 }]],
       ["dn7", []],
@@ -151,7 +157,7 @@ describe("миграции старых версий", () => {
   });
 
   it("v5 → v6: сюжет/квесты/выжившие/осада обнуляются, навыки живут", () => {
-    const body = v6body();
+    const body = saveBody();
     body.v = 5;
     body.skills = { skills: { archery: { xp: 10, level: 1 } }, attrs: {} };
     body.story = { flags: { a: 1 }, home: { unlocked: true, storage: [] } };
@@ -161,7 +167,7 @@ describe("миграции старых версий", () => {
     body.survival.day = 6;
     localStorage.setItem("pepelopad_city_v5", JSON.stringify(body));
     const data = loadGameData();
-    expect(data.v).toBe(6);
+    expect(data.v).toBe(8);
     expect(data.story).toBeNull();
     expect(data.quests).toBeNull();
     expect(data.survivors).toBeNull();
@@ -177,7 +183,7 @@ describe("миграции старых версий", () => {
   });
 
   it("неизвестная версия: loadGameData возвращает null", () => {
-    const body = v6body();
+    const body = saveBody();
     body.v = 99;
     localStorage.setItem("pepelopad_city_v6", JSON.stringify(body));
     expect(loadGameData()).toBeNull();
@@ -186,7 +192,7 @@ describe("миграции старых версий", () => {
   it("битый JSON в v6 не откатывается к старым ключам (текущее поведение)", () => {
     localStorage.setItem(
       "pepelopad_city_v1",
-      JSON.stringify({ ...v6body(), v: 1 }),
+      JSON.stringify({ ...saveBody(), v: 1 }),
     );
     localStorage.setItem("pepelopad_city_v6", "{битый json");
     expect(loadGameData()).toBeNull();
@@ -202,7 +208,7 @@ describe("миграции старых версий", () => {
   });
 });
 
-describe("сейв v6: round-trip мировых дельт и прогресса", () => {
+describe("сейв v8: round-trip мировых дельт и прогресса", () => {
   it("зомби, машины, снесённые пропсы, окна и обыск восстанавливаются", () => {
     const city = createCity(11, 1);
     const z = city.zombies[0]; // индекс в сейве = индекс в генерации
@@ -298,11 +304,11 @@ describe("сейв v6: round-trip мировых дельт и прогресс�
     expect(world2.skills.skills.archery.xp).toBe(140);
   });
 
-  it("saveGame возвращает данные и пишет ключ v6", () => {
+  it("saveGame возвращает данные и пишет ключ v8", () => {
     const world = worldStub(emptyCity());
     const data = saveGame(world);
-    expect(data.v).toBe(6);
-    expect(localStorage.getItem("pepelopad_city_v6")).toBeTruthy();
+    expect(data.v).toBe(8);
+    expect(localStorage.getItem("pepelopad_city_v8")).toBeTruthy();
     expect(loadGameData().seed).toBe(11);
   });
 });
@@ -325,6 +331,7 @@ describe("genVersion: совместимость раскладки мира (э
     world.skills.skills.archery.level = 2;
     const data = saveGame(world);
     data.genVersion = GEN_VERSION + 999;
+    localStorage.removeItem("pepelopad_city_v8");
     localStorage.setItem("pepelopad_city_v6", JSON.stringify(data));
 
     const fresh = createCity(11, 1);
@@ -344,9 +351,61 @@ describe("genVersion: совместимость раскладки мира (э
     city.zombies[0].hp = 13;
     const data = saveGame(worldStub(city));
     delete data.genVersion;
+    localStorage.removeItem("pepelopad_city_v8");
     localStorage.setItem("pepelopad_city_v6", JSON.stringify(data));
     const fresh = createCity(11, 1);
     applySave(loadGameData(), worldStub(fresh));
     expect(fresh.zombies[0].hp).not.toBe(13);
+  });
+});
+
+describe("сейв v8: RPG, обучение и облачная миграция", () => {
+  it("v7 сохраняет прежний набор рецептов и нормализуется из облака", () => {
+    const body = saveBody();
+    body.v = 7;
+    body.reading = null;
+    localStorage.setItem("pepelopad_city_v7", JSON.stringify(body));
+    const loaded = loadGameData();
+    expect(loaded.v).toBe(8);
+    expect(loaded.reading.knownRecipes.sort()).toEqual(
+      [...LEGACY_RECIPE_IDS].sort(),
+    );
+    const cloud = normalizeSaveData({ ...body, v: 7 });
+    expect(cloud.v).toBe(8);
+    expect(cloud.reading.knownRecipes).toContain("molotov");
+  });
+
+  it("конкретный экземпляр одежды и прогресс чтения переживают загрузку", () => {
+    const world = worldStub(emptyCity());
+    world.equipment = createEquipment();
+    world.learning = createLearning();
+    addItem(world.inv, "jacket", 1);
+    expect(equip(world.inv, world.equipment, 0, 24)).toBe(true);
+    world.equipment.slots.outer.condition = 73;
+    world.learning.pages.book_archery = 5.5;
+    world.learning.boosts.archery = {
+      multiplier: 2,
+      xpBudget: 120,
+      minLevel: 0,
+      maxLevel: 4,
+    };
+    world.learning.knownRecipes = new Set(["arrows", "meal"]);
+    const data = saveGame(world);
+
+    const fresh = worldStub(emptyCity());
+    fresh.equipment = createEquipment();
+    fresh.learning = createLearning();
+    applySave(data, fresh);
+    expect(fresh.equipment.slots.outer).toMatchObject({
+      id: "jacket",
+      condition: 73,
+      instanceId: world.equipment.slots.outer.instanceId,
+    });
+    expect(fresh.learning.pages.book_archery).toBe(5.5);
+    expect(fresh.learning.boosts.archery.xpBudget).toBe(120);
+    expect([...fresh.learning.knownRecipes].sort()).toEqual(["arrows", "meal"]);
+    expect(fresh.inv.nextInstanceId).toBeGreaterThan(
+      world.equipment.slots.outer.instanceId.endsWith(":1") ? 1 : 0,
+    );
   });
 });

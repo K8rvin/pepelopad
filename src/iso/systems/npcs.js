@@ -41,6 +41,7 @@ export function syncNpcs(
   survival = null,
 ) {
   for (const n of npcs) {
+    if (n.encounterId) continue;
     n.hidden = false;
     if (n.id === "oleg") {
       const tutorial = quests.states.m00 === "active";

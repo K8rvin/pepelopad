@@ -115,8 +115,8 @@ test("«Последний список»: пролог, Олег, рация, �
   ).toBe("rescued");
   expect(
     await page.evaluate(
-      () => JSON.parse(localStorage.getItem("pepelopad_city_v6")).v,
+      () => JSON.parse(localStorage.getItem("pepelopad_city_v8")).v,
     ),
-  ).toBe(6);
+  ).toBe(8);
   expect(errors).toEqual([]);
 });

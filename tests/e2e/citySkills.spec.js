@@ -1,6 +1,6 @@
 import { test, expect } from "@playwright/test";
 
-test("навыки: панель P, XP от действий, рюкзак от Силы, сейв v6", async ({
+test("навыки: панель P, XP от действий, рюкзак от Силы, сейв v8", async ({
   page,
 }) => {
   const errors = [];
@@ -10,9 +10,9 @@ test("навыки: панель P, XP от действий, рюкзак от 
 
   // панель персонажа: 4 характеристики + 8 навыков
   await page.keyboard.press("KeyP");
-  await expect(page.locator("#ui .panel.wide h3").first()).toHaveText(
-    "Характеристики",
-  );
+  await expect(
+    page.locator("#ui .panel.wide h3").filter({ hasText: "Характеристики" }),
+  ).toBeVisible();
   await expect(page.locator("#ui .skill-row")).toHaveCount(12);
   await page.keyboard.press("Escape");
   await expect(page.locator("#ui")).toBeHidden();
@@ -42,12 +42,12 @@ test("навыки: панель P, XP от действий, рюкзак от 
   expect(carry.str).toBeGreaterThan(2);
   expect(carry.slots).toBe(24 + Math.floor((carry.str - 2) / 2));
 
-  // сейв v6 переживает перезагрузку (без ?new=1)
+  // сейв v8 переживает перезагрузку (без ?new=1)
   await page.evaluate(() => window.__city.save());
   const v = await page.evaluate(
-    () => JSON.parse(localStorage.getItem("pepelopad_city_v6")).v,
+    () => JSON.parse(localStorage.getItem("pepelopad_city_v8")).v,
   );
-  expect(v).toBe(6);
+  expect(v).toBe(8);
   await page.goto("/");
   await page.waitForFunction(() => window.__city?.skills);
   const after = await page.evaluate(() => ({

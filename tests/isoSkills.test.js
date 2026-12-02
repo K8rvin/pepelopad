@@ -451,12 +451,12 @@ describe("сейвы v3: навыки и миграции", () => {
 
   beforeEach(() => mockStorage());
 
-  it("saveGame пишет v6, прогрессия переживает перезагрузку", () => {
+  it("saveGame пишет v8, прогрессия переживает перезагрузку", () => {
     const st = saveState();
     gainXp(st.skills, "archery", 500);
     saveGame(st);
     const data = loadGameData();
-    expect(data.v).toBe(6);
+    expect(data.v).toBe(8);
     const fresh = saveState();
     applySave(data, fresh);
     expect(fresh.skills.skills.archery.level).toBe(
@@ -466,15 +466,15 @@ describe("сейвы v3: навыки и миграции", () => {
     expect(fresh.skills.attrs.agility.xp).toBe(st.skills.attrs.agility.xp);
   });
 
-  it("миграция v2 → v6: старый сейв получает стартовую прогрессию", () => {
+  it("миграция v2 → v8: старый сейв получает стартовую прогрессию", () => {
     const st = saveState();
     const data = saveGame(st);
-    localStorage.removeItem("pepelopad_city_v6"); // эмуляция старого сейва
+    localStorage.removeItem("pepelopad_city_v8"); // эмуляция старого сейва
     data.v = 2;
     delete data.skills;
     localStorage.setItem("pepelopad_city_v2", JSON.stringify(data));
     const loaded = loadGameData();
-    expect(loaded.v).toBe(6);
+    expect(loaded.v).toBe(8);
     expect(loaded.skills).toBeNull();
     const fresh = saveState();
     applySave(loaded, fresh);
@@ -482,16 +482,16 @@ describe("сейвы v3: навыки и миграции", () => {
     expect(fresh.skills.attrs.strength.level).toBe(ATTR_START);
   });
 
-  it("миграция v1 → v6 через предыдущие версии", () => {
+  it("миграция v1 → v8 через предыдущие версии", () => {
     const st = saveState();
     const data = saveGame(st);
-    localStorage.removeItem("pepelopad_city_v6"); // эмуляция старого сейва
+    localStorage.removeItem("pepelopad_city_v8"); // эмуляция старого сейва
     data.v = 1;
     delete data.skills;
     delete data.quests;
     localStorage.setItem("pepelopad_city_v1", JSON.stringify(data));
     const loaded = loadGameData();
-    expect(loaded.v).toBe(6);
+    expect(loaded.v).toBe(8);
     expect(loaded.quests).toBeNull();
     expect(loaded.skills).toBeNull();
   });

@@ -33,6 +33,7 @@ export const CAMPS = [
       { id: "meds", n: 2, cost: { cloth: 2 }, minTrust: 0 },
       { id: "can", n: 2, cost: { wood: 2 }, minTrust: 0 },
       { id: "meds", n: 3, cost: { can: 2 }, minTrust: 1 },
+      { id: "journal_bandage", n: 1, cost: { cloth: 3 }, minTrust: 0 },
     ],
     upgrades: [
       {
@@ -67,6 +68,8 @@ export const CAMPS = [
       { id: "arrow", n: 6, cost: { wood: 1, scrap: 1 }, minTrust: 0 },
       { id: "fuel", n: 2, cost: { scrap: 2 }, minTrust: 1 },
       { id: "part", n: 1, cost: { scrap: 3 }, minTrust: 2 },
+      { id: "journal_torch", n: 1, cost: { wood: 2 }, minTrust: 0 },
+      { id: "journal_bat", n: 1, cost: { wood: 3 }, minTrust: 1 },
     ],
     upgrades: [
       {
@@ -101,6 +104,7 @@ export const CAMPS = [
       { id: "arrow", n: 8, cost: { scrap: 1 }, minTrust: 0 },
       { id: "part", n: 2, cost: { scrap: 2 }, minTrust: 1 },
       { id: "fuel", n: 2, cost: { scrap: 3 }, minTrust: 1 },
+      { id: "journal_molotov", n: 1, cost: { fuel: 2 }, minTrust: 1 },
     ],
     upgrades: [
       {
@@ -135,6 +139,7 @@ export const CAMPS = [
       { id: "meal", n: 1, cost: { can: 1 }, minTrust: 1 },
       { id: "part", n: 1, cost: { scrap: 3 }, minTrust: 1 },
       { id: "meds", n: 2, cost: { cloth: 2 }, minTrust: 2 },
+      { id: "journal_meal", n: 1, cost: { can: 2 }, minTrust: 0 },
     ],
     upgrades: [
       {

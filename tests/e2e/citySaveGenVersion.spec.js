@@ -22,11 +22,11 @@ test("сейв с чужой версией генерации: прогресс
   // перезаписать localStorage автосейвом, поэтому правка внутри evaluate
   // не дожила бы до перезагрузки
   await page.addInitScript(() => {
-    const raw = localStorage.getItem("pepelopad_city_v6");
+    const raw = localStorage.getItem("pepelopad_city_v8");
     if (!raw) return;
     const data = JSON.parse(raw);
     data.genVersion = 999;
-    localStorage.setItem("pepelopad_city_v6", JSON.stringify(data));
+    localStorage.setItem("pepelopad_city_v8", JSON.stringify(data));
   });
   await page.goto("/");
   await page.waitForFunction(() => window.__city?.city);

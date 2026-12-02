@@ -2,6 +2,7 @@
 import { mulberry32 } from "../core/rng.js";
 import { mkCanvas } from "../core/geo.js";
 import { tileAt } from "../world/cityGen.js";
+import { queryBuildings, queryTrees } from "../world/staticIndex.js";
 import { T_ASPHALT, T_SIDEWALK, TEXFILL, tileVariant } from "./tiles.js";
 import { tex2x } from "./assets.js";
 
@@ -135,14 +136,11 @@ export function bakeChunk(city, groundSet, cx, cy, lite = false) {
 
   // тени зданий (солнце с NW → тень на SE) + AO у основания
   if (!lite)
-    for (const b of city.buildings) {
-      if (
-        b.x + b.w + 4 < ax ||
-        b.y + b.h + 4 < ay ||
-        b.x - 1 > ax + CH ||
-        b.y - 1 > ay + CH
-      )
-        continue;
+    for (const b of queryBuildings(
+      city,
+      { x0: ax, y0: ay, x1: ax + CH, y1: ay + CH },
+      { min: 4, max: 1 },
+    )) {
       const Z = b.floors * 3;
       const off = { x: Z * 7, y: Z * 3.5 };
       const pts = [
@@ -191,8 +189,12 @@ export function bakeChunk(city, groundSet, cx, cy, lite = false) {
     }
   // листва под деревьями
   if (!lite)
-    for (const t of city.trees) {
-      if (t.x < ax || t.x >= ax + CH || t.y < ay || t.y >= ay + CH) continue;
+    for (const t of queryTrees(city, {
+      x0: ax,
+      y0: ay,
+      x1: ax + CH,
+      y1: ay + CH,
+    })) {
       const p = local(t.x, t.y);
       g.fillStyle = t.dead ? "rgba(90,74,56,0.4)" : "rgba(61,71,53,0.5)";
       for (let i = 0; i < 14; i++)
